@@ -212,6 +212,60 @@ describe('GET /api/billing/plans', () => {
     const res = await plansGET(getRequest());
     expect(res.status).toBe(401);
   });
+
+  it('includes the effective subscription snapshot for card decisions', async () => {
+    (Subscription.find as jest.Mock).mockReturnValue({
+      sort: jest.fn(() => ({
+        select: jest.fn(() => ({
+          lean: jest.fn(async () => [
+            {
+              plan: 'PRO',
+              status: 'active',
+              interval: 'year',
+              currentPeriodEnd: new Date('2027-11-27T19:43:46.403Z'),
+              provider: 'paddle',
+              providerCustomerId: 'ctm_secret',
+            },
+          ]),
+        })),
+      })),
+    });
+    const res = await plansGET(getRequest());
+    const json = await res.json();
+    expect(json.data.subscription).toEqual({
+      status: 'active',
+      interval: 'year',
+      currentPeriodEnd: '2027-11-27T19:43:46.403Z',
+    });
+    // Provider/customer identifiers must never leak through plans.
+    expect(JSON.stringify(json.data.subscription)).not.toContain('ctm_secret');
+    expect(json.data.subscription.provider).toBeUndefined();
+  });
+
+  it('returns subscription:null when no subscription exists', async () => {
+    const res = await plansGET(getRequest());
+    const json = await res.json();
+    expect(json.data.subscription).toBeNull();
+  });
+
+  it('rejects workspace scope for non-owners (billing data isolation)', async () => {
+    (Workspace.findById as jest.Mock).mockReturnValue({
+      select: jest.fn(() => ({
+        lean: jest.fn(async () => ({ owner: 'someone-else' })),
+      })),
+    });
+    const res = await plansGET(getRequest('workspaceId=ws-1'));
+    expect(res.status).toBe(403);
+    expect(Subscription.find).not.toHaveBeenCalled();
+  });
+
+  it('allows workspace owner and scopes the subscription lookup', async () => {
+    const res = await plansGET(getRequest('workspaceId=ws-1'));
+    expect(res.status).toBe(200);
+    const query = (Subscription.find as jest.Mock).mock.calls[0][0];
+    expect(query.workspace).toBe('ws-1');
+    expect(query.user).toBe('user-1');
+  });
 });
 
 describe('GET /api/billing/subscription', () => {
