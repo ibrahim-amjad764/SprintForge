@@ -30,6 +30,7 @@ jest.mock('@/models/Subscription', () => ({
   __esModule: true,
   default: {
     findOne: jest.fn(),
+    find: jest.fn(),
   },
 }));
 
@@ -116,6 +117,15 @@ beforeEach(() => {
   jest.clearAllMocks();
   process.env.STRIPE_WEBHOOK_SECRET = 'whsec_test';
   mockRequireSession.mockResolvedValue(authed);
+  // Default: no currently-entitled subscription — route falls back to
+  // the newest document via findOne, preserving legacy test behavior.
+  (Subscription.find as jest.Mock).mockReturnValue({
+    sort: jest.fn(() => ({
+      select: jest.fn(() => ({
+        lean: jest.fn(async () => []),
+      })),
+    })),
+  });
   (Workspace.findById as jest.Mock).mockReturnValue({
     select: jest.fn(() => ({
       lean: jest.fn(async () => ({ owner: 'user-1' })),
@@ -346,6 +356,141 @@ describe('GET /api/billing/subscription', () => {
     const json = await res.json();
     expect(json.data.subscription.price).toBeNull();
     expect(json.data.subscription.lastTransaction).toBeNull();
+  });
+
+  function mockFindDocs(docs: unknown[]) {
+    (Subscription.find as jest.Mock).mockReturnValue({
+      sort: jest.fn(() => ({
+        select: jest.fn(() => ({
+          lean: jest.fn(async () => docs),
+        })),
+      })),
+    });
+  }
+
+  function mockFindOneDoc(doc: unknown) {
+    (Subscription.findOne as jest.Mock).mockReturnValue({
+      sort: jest.fn(() => ({
+        select: jest.fn(() => ({
+          lean: jest.fn(async () => doc),
+        })),
+      })),
+    });
+  }
+
+  it('prefers an entitled active yearly sub over a newer canceled monthly sub', async () => {
+    // Regression: canceled duplicate synced AFTER the live sub must
+    // not mask it — mirrors production incident (5 docs, 1 scope).
+    mockFindDocs([
+      {
+        plan: 'PRO',
+        status: 'active',
+        interval: 'year',
+        provider: 'paddle',
+        entitled: true,
+        currentPeriodEnd: new Date('2027-11-27'),
+        priceCents: 19000,
+        priceCurrency: 'USD',
+        lastTransactionTotalCents: 19000,
+        lastTransactionCurrency: 'USD',
+      },
+    ]);
+    const res = await subGET(getRequest());
+    const json = await res.json();
+    expect(json.data.subscription.status).toBe('active');
+    expect(json.data.subscription.interval).toBe('year');
+    expect(json.data.subscription.price).toEqual({
+      amountCents: 19000,
+      currency: 'USD',
+    });
+    expect(Subscription.findOne).not.toHaveBeenCalled();
+  });
+
+  it('queries with getEffectivePlan-equivalent status semantics', async () => {
+    mockFindDocs([]);
+    await subGET(getRequest());
+    const query = (Subscription.find as jest.Mock).mock.calls[0][0];
+    expect(query.user).toBe('user-1');
+    expect(query.workspace).toBeNull();
+    expect(query.$or).toEqual([
+      { status: { $in: ['trialing', 'past_due'] } },
+      { status: 'active', currentPeriodEnd: { $gt: expect.any(Date) } },
+    ]);
+  });
+
+  it('falls back to newest document when nothing is currently entitled', async () => {
+    mockFindDocs([]);
+    mockFindOneDoc({
+      plan: 'PRO',
+      status: 'canceled',
+      interval: 'month',
+      provider: 'paddle',
+      priceCents: 1900,
+      priceCurrency: 'USD',
+    });
+    const res = await subGET(getRequest());
+    const json = await res.json();
+    expect(json.data.subscription.status).toBe('canceled');
+    expect(json.data.subscription.interval).toBe('month');
+    expect(json.data.subscription.price).toEqual({
+      amountCents: 1900,
+      currency: 'USD',
+    });
+  });
+
+  it('returns trialing/past_due subscription ahead of newer canceled rows', async () => {
+    // The $or filter lets the DB return the past_due doc; route must
+    // surface it rather than falling back to a canceled row.
+    mockFindDocs([
+      {
+        plan: 'PRO',
+        status: 'past_due',
+        interval: 'year',
+        provider: 'paddle',
+        priceCents: 19000,
+        priceCurrency: 'USD',
+      },
+    ]);
+    const res = await subGET(getRequest());
+    const json = await res.json();
+    expect(json.data.subscription.status).toBe('past_due');
+    expect(json.data.subscription.interval).toBe('year');
+    expect(Subscription.findOne).not.toHaveBeenCalled();
+  });
+
+  it('keeps workspace scope isolation — queries the requested workspace only', async () => {
+    mockFindDocs([]);
+    await subGET(getRequest('workspaceId=ws-1'));
+    const query = (Subscription.find as jest.Mock).mock.calls[0][0];
+    expect(query.workspace).toBe('ws-1');
+    expect(query.user).toBe('user-1');
+    const fallback = (Subscription.findOne as jest.Mock).mock.calls[0][0];
+    expect(fallback.workspace).toBe('ws-1');
+  });
+
+  it('price and lastTransaction come only from the selected document', async () => {
+    mockFindDocs([
+      {
+        plan: 'PRO',
+        status: 'active',
+        interval: 'year',
+        provider: 'paddle',
+        priceCents: 19000,
+        priceCurrency: 'USD',
+        lastTransactionTotalCents: 19000,
+        lastTransactionCurrency: 'USD',
+        lastTransactionTaxCents: 0,
+        lastTransactionDiscountCents: 0,
+        lastTransactionAt: new Date('2026-11-27T19:43:47.976Z'),
+      },
+    ]);
+    const res = await subGET(getRequest());
+    const json = await res.json();
+    expect(json.data.subscription.price.amountCents).toBe(19000);
+    expect(json.data.subscription.lastTransaction.totalCents).toBe(19000);
+    expect(json.data.subscription.lastTransaction.at).toBe(
+      '2026-11-27T19:43:47.976Z',
+    );
   });
 });
 

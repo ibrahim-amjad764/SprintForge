@@ -31,15 +31,36 @@ export async function GET(request: NextRequest) {
     }
 
     await connectDB();
-    const sub = await Subscription.findOne({
-      user: auth.user.userId,
-      workspace: workspaceId ?? null,
+    const scope = { user: auth.user.userId, workspace: workspaceId ?? null };
+    const fields =
+      'plan interval status currentPeriodEnd trialEnd cancelAtPeriodEnd canceledAt stripeCustomerId provider providerCustomerId priceCents priceCurrency lastTransactionTotalCents lastTransactionCurrency lastTransactionTaxCents lastTransactionDiscountCents lastTransactionAt';
+    /*
+      A scope can hold multiple provider subscription documents (e.g.
+      a canceled duplicate synced after the live one). Display must
+      follow the same entitlement semantics as getEffectivePlan —
+      trialing/past_due always count, 'active' requires an unexpired
+      currentPeriodEnd — so a newer canceled row can never mask the
+      subscription that actually grants the plan. When nothing is
+      currently entitled, fall back to the newest document so a
+      fully-canceled customer still sees their last billing state.
+    */
+    const now = new Date();
+    const live = await Subscription.find({
+      ...scope,
+      $or: [
+        { status: { $in: ['trialing', 'past_due'] } },
+        { status: 'active', currentPeriodEnd: { $gt: now } },
+      ],
     })
       .sort({ createdAt: -1 })
-      .select(
-        'plan interval status currentPeriodEnd trialEnd cancelAtPeriodEnd canceledAt stripeCustomerId provider providerCustomerId priceCents priceCurrency lastTransactionTotalCents lastTransactionCurrency lastTransactionTaxCents lastTransactionDiscountCents lastTransactionAt',
-      )
+      .select(fields)
       .lean();
+    const sub =
+      live[0] ??
+      (await Subscription.findOne(scope)
+        .sort({ createdAt: -1 })
+        .select(fields)
+        .lean());
 
     if (!sub) {
       return successResponse({
