@@ -119,13 +119,14 @@ beforeEach(() => {
   mockRequireSession.mockResolvedValue(authed);
   // Default: no currently-entitled subscription — route falls back to
   // the newest document via findOne, preserving legacy test behavior.
-  (Subscription.find as jest.Mock).mockReturnValue({
+  const findChain = (docs: unknown[]) => ({
     sort: jest.fn(() => ({
-      select: jest.fn(() => ({
-        lean: jest.fn(async () => []),
-      })),
+      select: jest.fn(() => ({ lean: jest.fn(async () => docs) })),
+      lean: jest.fn(async () => docs),
     })),
   });
+  (Subscription.find as jest.Mock).mockReturnValue(findChain([]));
+  (Subscription.findOne as jest.Mock).mockReturnValue(findChain(null));
   (Workspace.findById as jest.Mock).mockReturnValue({
     select: jest.fn(() => ({
       lean: jest.fn(async () => ({ owner: 'user-1' })),
@@ -364,6 +365,7 @@ describe('GET /api/billing/subscription', () => {
         select: jest.fn(() => ({
           lean: jest.fn(async () => docs),
         })),
+        lean: jest.fn(async () => docs),
       })),
     });
   }
@@ -374,6 +376,7 @@ describe('GET /api/billing/subscription', () => {
         select: jest.fn(() => ({
           lean: jest.fn(async () => doc),
         })),
+        lean: jest.fn(async () => doc),
       })),
     });
   }

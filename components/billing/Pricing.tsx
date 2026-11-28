@@ -5,6 +5,10 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Check, Zap } from 'lucide-react';
 import { startBillingCheckout } from '@/lib/checkout-client';
+import {
+  resolvePlanCardAction,
+  type PlanCardAction,
+} from '@/lib/billing/plan-action';
 
 function checkoutNotice(params: URLSearchParams): string | null {
   if (params.get('checkout') === 'success') {
@@ -36,6 +40,17 @@ interface Plan {
 interface PlansResponse {
   currentPlan: string;
   plans: Plan[];
+  /*
+    Effective subscription snapshot from /api/billing/plans — the
+    SAME document /api/billing/subscription returns. The interval
+    toggle only changes the displayed catalog price; actual billing
+    interval comes from here.
+  */
+  subscription: {
+    status: string | null;
+    interval: 'month' | 'year' | null;
+    currentPeriodEnd: string | null;
+  } | null;
 }
 
 const FEATURES: Record<string, string[]> = {
@@ -154,28 +169,36 @@ export default function Pricing() {
 
       <div className="stagger grid gap-5 md:grid-cols-3">
         {data.plans.map((plan, i) => {
-          const isCurrent = plan.id === data.currentPlan;
-          const purchasable = plan.intervals[interval]?.purchasable;
+          const purchasable = plan.intervals[interval]?.purchasable ?? false;
+          const action: PlanCardAction = resolvePlanCardAction({
+            planId: plan.id,
+            effectivePlan: data.currentPlan,
+            subscription: data.subscription,
+            selectedInterval: interval,
+            purchasable,
+          });
+          const isCurrentPlan =
+            action === 'current_plan' || action === 'switch_to_current_interval';
           const isPro = plan.id === 'PRO';
           return (
             <div
               key={plan.id}
               style={{ '--i': i } as React.CSSProperties}
               className={`animate-enter relative flex flex-col rounded-2xl border bg-card p-6 shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:shadow-popover ${
-                isCurrent
+                isCurrentPlan
                   ? 'border-primary/50 ring-1 ring-primary/40'
                   : isPro
                     ? 'border-primary/25'
                     : 'border-border'
               }`}
             >
-              {isPro && !isCurrent && (
+              {isPro && !isCurrentPlan && (
                 <span className="absolute -top-3 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-gradient-to-r from-blue-500 to-indigo-600 px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-white shadow-glow">
                   <Zap className="h-3 w-3" aria-hidden="true" />
                   Popular
                 </span>
               )}
-              {isCurrent && (
+              {isCurrentPlan && (
                 <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-primary">
                   Current plan
                 </span>
@@ -208,21 +231,40 @@ export default function Pricing() {
               </ul>
 
               <button
-                disabled={isCurrent || !!checkoutPlan || !purchasable}
-                onClick={() => startCheckout(plan.id)}
+                disabled={
+                  action === 'current_plan' ||
+                  action === 'unavailable' ||
+                  !!checkoutPlan ||
+                  !purchasable
+                }
+                onClick={() => {
+                  if (action === 'switch_to_current_interval') {
+                    // Presentation-only: align the toggle with the
+                    // actual subscribed interval. No billing call.
+                    if (data.subscription?.interval) {
+                      setInterval(data.subscription.interval);
+                    }
+                  } else {
+                    startCheckout(plan.id);
+                  }
+                }}
                 className={`mt-6 w-full rounded-lg px-4 py-2.5 text-sm font-semibold transition-all duration-150 ${
-                  isCurrent || !purchasable
+                  action === 'current_plan' || action === 'unavailable' || !purchasable
                     ? 'cursor-not-allowed border border-border bg-muted text-muted-foreground'
                     : 'btn-sheen bg-gradient-to-r from-blue-500 to-indigo-600 text-white shadow-glow hover:brightness-110 active:scale-[0.98]'
                 }`}
               >
                 {checkoutPlan === plan.id
                   ? 'Opening checkout…'
-                  : isCurrent
+                  : action === 'current_plan'
                     ? 'Current plan'
-                    : purchasable
-                      ? `Choose ${plan.name}`
-                      : 'Unavailable'}
+                    : action === 'switch_to_current_interval'
+                      ? `Switch to ${data.subscription?.interval === 'year' ? 'yearly' : 'monthly'}`
+                      : action === 'upgrade'
+                        ? `Upgrade to ${plan.name}`
+                        : action === 'choose_plan'
+                          ? `Choose ${plan.name}`
+                          : 'Unavailable'}
               </button>
             </div>
           );
