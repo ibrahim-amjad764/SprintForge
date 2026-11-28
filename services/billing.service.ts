@@ -42,6 +42,7 @@ import {
   getPaddlePriceId,
 } from '@/lib/billing/providers/paddle';
 import { getPaddleClient, isPaddleConfigured } from '@/lib/paddle';
+import { findScopeSubscription } from '@/lib/billing/subscription-state';
 import type {
   NormalizedEvent,
   NormalizedSubscription,
@@ -1040,21 +1041,16 @@ export async function createPortalSession(input: {
   }
 
   /*
-    Latest subscription regardless of provider. Missing `provider`
-    on legacy documents means 'stripe'. Paddle rows also populate
-    the legacy stripeSubscriptionId slot, so provider MUST be
-    checked before choosing a portal — never send a ctm_… ID to
-    Stripe or a cus_… ID to Paddle.
+    Same resolver the billing APIs use — never sort by createdAt
+    alone. Historical canceled subscriptions synced after the live
+    one must not hijack provider selection or the portal's
+    subscription scoping. Missing `provider` on legacy documents
+    means 'stripe'. Paddle rows also populate the legacy
+    stripeSubscriptionId slot, so provider MUST be checked before
+    choosing a portal — never send a ctm_… ID to Stripe or a
+    cus_… ID to Paddle.
   */
-  const sub = await Subscription.findOne({
-    user: input.userId,
-    workspace: input.workspaceId ?? null,
-  })
-    .sort({ createdAt: -1 })
-    .select(
-      'provider providerCustomerId providerSubscriptionId stripeCustomerId',
-    )
-    .lean();
+  const sub = await findScopeSubscription(input.userId, input.workspaceId);
 
   const provider = sub?.provider ?? 'stripe';
 

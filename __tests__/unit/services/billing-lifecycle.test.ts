@@ -31,7 +31,13 @@ jest.mock('@/lib/billing-indexes', () => ({
 jest.mock('@/models/Subscription', () => ({
   __esModule: true,
   default: {
-    findOne: jest.fn(),
+        find: jest.fn(() => ({
+      sort: jest.fn(() => ({
+        select: jest.fn(() => ({ lean: jest.fn(async () => []) })),
+        lean: jest.fn(async () => []),
+      })),
+    })),
+findOne: jest.fn(),
     // Default: guarded update matches (document exists, event is newer).
     updateOne: jest.fn(async () => ({
       matchedCount: 1,

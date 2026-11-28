@@ -33,6 +33,7 @@ export interface ScopeSubscription {
   canceledAt?: Date | string | null;
   stripeCustomerId?: string | null;
   providerCustomerId?: string | null;
+  providerSubscriptionId?: string | null;
   priceCents?: number | null;
   priceCurrency?: string | null;
   lastTransactionTotalCents?: number | null;
@@ -43,7 +44,7 @@ export interface ScopeSubscription {
 }
 
 const SCOPE_SUBSCRIPTION_FIELDS =
-  'plan interval status provider currentPeriodStart currentPeriodEnd trialEnd cancelAtPeriodEnd canceledAt stripeCustomerId providerCustomerId priceCents priceCurrency lastTransactionTotalCents lastTransactionCurrency lastTransactionTaxCents lastTransactionDiscountCents lastTransactionAt createdAt';
+  'plan interval status provider providerSubscriptionId currentPeriodStart currentPeriodEnd trialEnd cancelAtPeriodEnd canceledAt stripeCustomerId providerCustomerId priceCents priceCurrency lastTransactionTotalCents lastTransactionCurrency lastTransactionTaxCents lastTransactionDiscountCents lastTransactionAt createdAt';
 
 export async function findScopeSubscription(
   userId: string,
