@@ -3,7 +3,10 @@ import { NextRequest } from 'next/server';
 import { requireSession } from '@/lib/session';
 import { PLANS, PURCHASABLE_PLANS, getProviderPriceId } from '@/lib/plans';
 import { getEffectivePlan } from '@/services/billing.service';
-import { successResponse } from '@/utils/response';
+import { findScopeSubscription } from '@/lib/billing/subscription-state';
+import Workspace from '@/models/Workspace';
+import { connectDB } from '@/lib/db';
+import { successResponse, errorResponse } from '@/utils/response';
 import { apiError } from '@/utils/error-handler';
 
 /*
@@ -20,6 +23,19 @@ export async function GET(request: NextRequest) {
     if (auth.response) return auth.response;
 
     const workspaceId = request.nextUrl.searchParams.get('workspaceId');
+
+    /*
+      Workspace billing data is owner-only — same rule as
+      /api/billing/subscription. Without this, plan+interval of an
+      arbitrary workspace would leak through the pricing snapshot.
+    */
+    if (workspaceId) {
+      await connectDB();
+      const ws = await Workspace.findById(workspaceId).select('owner').lean();
+      if (!ws || String(ws.owner) !== String(auth.user.userId)) {
+        return errorResponse('Only the workspace owner can view billing', 403);
+      }
+    }
 
     const plans = PURCHASABLE_PLANS.map((id) => {
       const plan = PLANS[id];
@@ -47,10 +63,27 @@ export async function GET(request: NextRequest) {
     });
 
     const free = PLANS.FREE;
-    const currentPlan = await getEffectivePlan(auth.user.userId, workspaceId);
+    const [currentPlan, subscription] = await Promise.all([
+      getEffectivePlan(auth.user.userId, workspaceId),
+      findScopeSubscription(auth.user.userId, workspaceId),
+    ]);
 
     return successResponse({
       currentPlan,
+      /*
+        Normalized subscription snapshot for pricing-card decisions.
+        `subscription` is the SAME document /api/billing/subscription
+        returns — never a separate "latest" lookup. status/interval/
+        currentPeriodEnd feed resolvePlanCardAction; provider and
+        customer IDs are never exposed.
+      */
+      subscription: subscription
+        ? {
+            status: subscription.status ?? null,
+            interval: subscription.interval ?? null,
+            currentPeriodEnd: subscription.currentPeriodEnd ?? null,
+          }
+        : null,
       plans: [
         {
           id: free.id,

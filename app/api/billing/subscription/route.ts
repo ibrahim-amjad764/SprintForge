@@ -2,8 +2,8 @@
 import { NextRequest } from 'next/server';
 import { requireSession } from '@/lib/session';
 import { connectDB } from '@/lib/db';
-import Subscription from '@/models/Subscription';
 import Workspace from '@/models/Workspace';
+import { findScopeSubscription } from '@/lib/billing/subscription-state';
 import { successResponse, errorResponse } from '@/utils/response';
 import { isPlanId } from '@/lib/plans';
 import { apiError } from '@/utils/error-handler';
@@ -30,37 +30,14 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    await connectDB();
-    const scope = { user: auth.user.userId, workspace: workspaceId ?? null };
-    const fields =
-      'plan interval status currentPeriodEnd trialEnd cancelAtPeriodEnd canceledAt stripeCustomerId provider providerCustomerId priceCents priceCurrency lastTransactionTotalCents lastTransactionCurrency lastTransactionTaxCents lastTransactionDiscountCents lastTransactionAt';
     /*
-      A scope can hold multiple provider subscription documents (e.g.
-      a canceled duplicate synced after the live one). Display must
-      follow the same entitlement semantics as getEffectivePlan —
-      trialing/past_due always count, 'active' requires an unexpired
-      currentPeriodEnd — so a newer canceled row can never mask the
-      subscription that actually grants the plan. When nothing is
-      currently entitled, fall back to the newest document so a
-      fully-canceled customer still sees their last billing state.
+      Entitlement-aware selection lives in findScopeSubscription —
+      the same helper /api/billing/plans uses, so both endpoints always
+      describe the SAME subscription document. Never sort by
+      createdAt alone: canceled duplicates synced later would mask
+      the live subscription.
     */
-    const now = new Date();
-    const live = await Subscription.find({
-      ...scope,
-      $or: [
-        { status: { $in: ['trialing', 'past_due'] } },
-        { status: 'active', currentPeriodEnd: { $gt: now } },
-      ],
-    })
-      .sort({ createdAt: -1 })
-      .select(fields)
-      .lean();
-    const sub =
-      live[0] ??
-      (await Subscription.findOne(scope)
-        .sort({ createdAt: -1 })
-        .select(fields)
-        .lean());
+    const sub = await findScopeSubscription(auth.user.userId, workspaceId);
 
     if (!sub) {
       return successResponse({
