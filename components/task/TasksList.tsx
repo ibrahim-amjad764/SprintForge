@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { Task } from '../calendar/Calendar';
 import { Calendar, User, MoreVertical, Trash2, Edit2, X } from 'lucide-react';
-import { toast } from 'react-hot-toast';
+import toast from '@/lib/toast';
 import Link from 'next/link';
 
 interface TasksListProps {

@@ -10,7 +10,7 @@ import {
   Filter,
   Bell,
 } from 'lucide-react';
-import { toast } from 'react-hot-toast';
+import toast from '@/lib/toast';
 
 export type ViewType = 'month' | 'week' | 'day' | 'agenda';
 

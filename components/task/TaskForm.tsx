@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiRequest } from '@/lib/api';
-import { toast } from 'react-hot-toast';
+import toast from '@/lib/toast';
 
 interface Props {
   projectId: string;

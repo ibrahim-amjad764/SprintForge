@@ -18,7 +18,7 @@ import {
   Edit2,
   FileText,
 } from 'lucide-react';
-import { toast } from 'react-hot-toast';
+import toast from '@/lib/toast';
 import { FilterState } from '../filters/GlobalFilter';
 import MembersRosterModal from '../modals/MembersRosterModal';
 import ActiveTasksModal from '../modals/ActiveTasksModal';
