@@ -51,7 +51,13 @@ jest.mock('@/lib/billing/providers/paddle', () => {
 jest.mock('@/models/Subscription', () => ({
   __esModule: true,
   default: {
-    findOne: jest.fn(),
+        find: jest.fn(() => ({
+      sort: jest.fn(() => ({
+        select: jest.fn(() => ({ lean: jest.fn(async () => []) })),
+        lean: jest.fn(async () => []),
+      })),
+    })),
+findOne: jest.fn(),
     updateOne: jest.fn(async () => ({
       matchedCount: 1,
       modifiedCount: 1,
@@ -625,6 +631,119 @@ describe('createPortalSession — user isolation', () => {
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.status).toBe(403);
     expect(mockSubFindOne).not.toHaveBeenCalled();
+    expect(mockPaddlePortalCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe('createPortalSession — entitled-subscription precedence', () => {
+  const mockSubFind = Subscription.find as jest.Mock;
+
+  function findReturns(docs: unknown[]) {
+    mockSubFind.mockReturnValue({
+      sort: jest.fn(() => ({
+        select: jest.fn(() => ({ lean: jest.fn(async () => docs) })),
+      })),
+    });
+  }
+
+  beforeEach(() => {
+    mockSubFind.mockReturnValue({
+      sort: jest.fn(() => ({
+        select: jest.fn(() => ({ lean: jest.fn(async () => []) })),
+      })),
+    });
+    mockPaddlePortalCreate.mockResolvedValue({
+      urls: { general: { overview: 'https://portal.paddle.com/p' } },
+    });
+  });
+
+  it('active yearly + newer canceled monthly → portal scoped to YEARLY sub', async () => {
+    // Regression for the blind findOne().sort(createdAt) bug: the
+    // canceled doc is NEWER but must never reach the portal.
+    findReturns([
+      {
+        provider: 'paddle',
+        providerCustomerId: 'ctm_live',
+        providerSubscriptionId: 'sub_yearly_live',
+        status: 'active',
+        interval: 'year',
+        currentPeriodEnd: new Date('2027-11-27'),
+      },
+    ]);
+    mockSubFindOne.mockReturnValue(
+      leanChain({
+        provider: 'paddle',
+        providerCustomerId: 'ctm_canceled',
+        providerSubscriptionId: 'sub_monthly_canceled',
+      }),
+    );
+    const res = await createPortalSession({ userId: USER_ID });
+    expect(res.ok).toBe(true);
+    expect(mockPaddlePortalCreate).toHaveBeenCalledWith('ctm_live', [
+      'sub_yearly_live',
+    ]);
+  });
+
+  it('entitled Paddle sub beats a newer canceled Stripe doc (no provider mixing)', async () => {
+    findReturns([
+      {
+        provider: 'paddle',
+        providerCustomerId: 'ctm_paddle',
+        providerSubscriptionId: 'sub_paddle_active',
+        status: 'trialing',
+        interval: 'month',
+      },
+    ]);
+    mockSubFindOne.mockReturnValue(
+      leanChain({ provider: 'stripe', stripeCustomerId: 'cus_old' }),
+    );
+    const res = await createPortalSession({ userId: USER_ID });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.data.provider).toBe('paddle');
+    expect(mockPaddlePortalCreate).toHaveBeenCalledWith('ctm_paddle', [
+      'sub_paddle_active',
+    ]);
+  });
+
+  it('canceled-only scope falls back to newest doc → provider portal still opens', async () => {
+    findReturns([]);
+    mockSubFindOne.mockReturnValue(
+      leanChain({
+        provider: 'paddle',
+        providerCustomerId: 'ctm_old',
+        providerSubscriptionId: 'sub_old_canceled',
+        status: 'canceled',
+      }),
+    );
+    const res = await createPortalSession({ userId: USER_ID });
+    expect(res.ok).toBe(true);
+    expect(mockPaddlePortalCreate).toHaveBeenCalledWith('ctm_old', [
+      'sub_old_canceled',
+    ]);
+  });
+
+  it('active Stripe sub → Stripe portal with its own customer id', async () => {
+    findReturns([
+      {
+        provider: 'stripe',
+        stripeCustomerId: 'cus_live',
+        status: 'active',
+        interval: 'month',
+        currentPeriodEnd: new Date('2027-01-01'),
+      },
+    ]);
+    const stripe = (await import('@/lib/stripe')).default;
+    (stripe.billingPortal.sessions.create as jest.Mock).mockResolvedValue({
+      url: 'https://billing.stripe.com/live',
+    });
+    const res = await createPortalSession({ userId: USER_ID });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.data.provider).toBe('stripe');
+    expect(stripe.billingPortal.sessions.create).toHaveBeenCalledWith(
+      expect.objectContaining({ customer: 'cus_live' }),
+    );
     expect(mockPaddlePortalCreate).not.toHaveBeenCalled();
   });
 });

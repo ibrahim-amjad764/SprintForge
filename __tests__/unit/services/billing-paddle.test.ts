@@ -40,7 +40,13 @@ jest.mock('@/lib/billing/providers/paddle', () => {
 jest.mock('@/models/Subscription', () => ({
   __esModule: true,
   default: {
-    findOne: jest.fn(),
+        find: jest.fn(() => ({
+      sort: jest.fn(() => ({
+        select: jest.fn(() => ({ lean: jest.fn(async () => []) })),
+        lean: jest.fn(async () => []),
+      })),
+    })),
+findOne: jest.fn(),
     updateOne: jest.fn(async () => ({
       matchedCount: 1,
       modifiedCount: 1,
