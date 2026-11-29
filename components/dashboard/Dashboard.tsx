@@ -4,12 +4,18 @@
 import { useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { MetricCards } from './MetricCards';
-import { ActivityStream } from './ActivityStream';
+import { ActivityStream, type ActivityEntry } from './ActivityStream';
 import { QuickActionSidebar } from './QuickActionSidebar';
 import { EmptyState } from './EmptyState';
 import { useLocalStorageSubscription } from '@/hooks/useLocalStorageSubscription';
 
-export default function Dashboard({ stats, workspaceId }: { stats: any; workspaceId?: string }) {
+interface DashboardStats {
+  total?: number;
+  projects?: number;
+  members?: number;
+}
+
+export default function Dashboard({ stats, workspaceId, activities = [] }: { stats: DashboardStats; workspaceId?: string; activities?: ActivityEntry[] }) {
   const [showEmptyState, setShowEmptyState] = useState<'projects' | 'tasks' | 'members' | null>(null);
   const pathname = usePathname();
 
@@ -19,7 +25,7 @@ export default function Dashboard({ stats, workspaceId }: { stats: any; workspac
   // Recalculate task count when tasks change
   const taskCount =
     calendarTasks && workspaceId
-      ? calendarTasks.filter((task: any) => {
+      ? calendarTasks.filter((task: { projectId?: unknown }) => {
           // Filter by workspace context
           const pathParts = pathname?.split('/') || [];
           const currentProjectId = pathParts[4] || undefined;
@@ -80,7 +86,7 @@ export default function Dashboard({ stats, workspaceId }: { stats: any; workspac
         {/* Main Content Area */}
         <div className="lg:col-span-2 space-y-6">
           {/* Activity Stream */}
-          <ActivityStream />
+          <ActivityStream activities={activities} />
         </div>
 
         {/* Sidebar */}
