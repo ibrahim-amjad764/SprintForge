@@ -9,21 +9,23 @@ import { diag, diagSummary } from '@/lib/loading-diagnostics';
 One-time cinematic brand entrance, mounted in the root layout.
 
 Timing contract:
-- Plays for a MINIMUM of ~4s from mount (fresh document load).
-- ALSO waits until the window 'load' event (app resources ready).
-- Fades out only when BOTH conditions hold — never delays readiness,
-  never cuts the intro early, never waits on fabricated progress.
-- Layout persists across client-side navigations, so the intro
-  cannot replay on internal nav; a browser refresh remounts it.
-- prefers-reduced-motion → renders nothing (page loads normally).
+- The FULL choreography must complete before exit begins. Completion
+  is signaled by the tagline's animationend (~5.2s into the scene),
+  not by an arbitrary timer.
+- Exit ALSO requires app readiness (window 'load' / readyState
+  complete / 6s cap) — whichever finishes LAST wins.
+- Absolute safety cap (8.5s) forces the fade regardless, so the
+  overlay can never stick.
+- Layout persists across client-side navigations → no replay.
+- prefers-reduced-motion → renders nothing.
 */
 
-const MIN_DURATION_MS = 4000;
 const FADE_MS = 650;
-// Never wait on window.load forever — if it hasn't fired by this
-// point the app is treated as ready anyway (graceful degradation;
-// the requested page is already mounted beneath the overlay).
+// Never wait on window.load forever — app treated as ready anyway.
 const MAX_WAIT_MS = 6000;
+// Absolute ceiling: even if sequence-complete never fires (e.g. a
+// missed animationend), the overlay cannot stay up past this.
+const SAFETY_MS = 8500;
 
 function subscribeMotion(callback: () => void) {
   const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -36,10 +38,28 @@ const getServerReduced = () => false;
 
 type Phase = 'play' | 'fade' | 'done';
 
+// Stable bridge between the loader's animationend callback (render
+// scope) and the effect-scoped finish logic (closure scope). Using a
+// ref avoids stale-closure bugs and keeps timers out of render.
+const seqApiRef: {
+  current: { onSequenceComplete: () => void } | null;
+} = { current: null };
+
 export default function CinematicIntro() {
   const reduced = useSyncExternalStore(subscribeMotion, getReduced, getServerReduced);
   const [phase, setPhase] = useState<Phase>('play');
   const mountedLoggedRef = useRef(false);
+
+  // Diagnostics: overlay lifecycle completion events.
+  useEffect(() => {
+    if (phase !== 'done') return;
+    diag('Overlay removed');
+    const raf = requestAnimationFrame(() => {
+      diag('Page visible');
+      diagSummary();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [phase]);
 
   useEffect(() => {
     if (reduced) return;
@@ -53,35 +73,33 @@ export default function CinematicIntro() {
       diag('Cinematic animation started');
     }
 
-    const startedAt = performance.now();
     let finished = false;
     let ready = document.readyState === 'complete';
-    let fadeTimer: ReturnType<typeof setTimeout> | undefined;
-    let doneTimer: ReturnType<typeof setTimeout> | undefined;
+    let seqDone = false;
     let poll: ReturnType<typeof setInterval> | undefined;
-    let capTimer: ReturnType<typeof setTimeout> | undefined;
+    let doneTimer: ReturnType<typeof setTimeout> | undefined;
     const onLoadEvent = () => onReady('load event');
 
-    const beginFade = () => {
+    const beginFade = (reason: string) => {
       if (finished) return;
       finished = true;
-      diag('Fade-out started');
+      diag(`Fade-out started (${reason})`);
       setPhase('fade');
       doneTimer = setTimeout(() => setPhase('done'), FADE_MS);
     };
 
+
+    // Exit requires BOTH: full sequence played AND app ready.
     const maybeFinish = () => {
-      if (finished || !ready) return;
-      const remaining = MIN_DURATION_MS - (performance.now() - startedAt);
-      if (remaining <= 0) {
-        diag('Minimum 4000ms reached');
-        beginFade();
-      } else {
-        fadeTimer = setTimeout(() => {
-          diag('Minimum 4000ms reached');
-          beginFade();
-        }, remaining);
-      }
+      if (finished || !ready || !seqDone) return;
+      beginFade('sequence complete + app ready');
+    };
+
+    const onSequenceComplete = () => {
+      if (seqDone) return;
+      seqDone = true;
+      diag('Cinematic sequence complete');
+      maybeFinish();
     };
 
     const onReady = (source: string) => {
@@ -91,11 +109,13 @@ export default function CinematicIntro() {
       maybeFinish();
     };
 
-    // Hard cap: never hold the intro past MAX_WAIT_MS waiting for
-    // window.load — proceed with the reveal regardless.
-    capTimer = setTimeout(() => {
+    // Hard cap on load-wait, and absolute ceiling on total intro.
+    const capTimer = setTimeout(() => {
       if (!ready) onReady('timeout cap');
     }, MAX_WAIT_MS);
+    const safetyTimer = setTimeout(() => {
+      beginFade('safety timeout');
+    }, SAFETY_MS);
 
     if (ready) {
       maybeFinish();
@@ -110,25 +130,18 @@ export default function CinematicIntro() {
       }, 250);
     }
 
+    // Expose sequence-complete to the loader's animationend callback.
+    seqApiRef.current = { onSequenceComplete };
+
     return () => {
       window.removeEventListener('load', onLoadEvent);
       if (poll) clearInterval(poll);
       if (capTimer) clearTimeout(capTimer);
-      if (fadeTimer) clearTimeout(fadeTimer);
+      if (safetyTimer) clearTimeout(safetyTimer);
       if (doneTimer) clearTimeout(doneTimer);
+      seqApiRef.current = null;
     };
   }, [reduced]);
-
-  // Diagnostics: overlay lifecycle completion events.
-  useEffect(() => {
-    if (phase !== 'done') return;
-    diag('Overlay removed');
-    const raf = requestAnimationFrame(() => {
-      diag('Page visible');
-      diagSummary();
-    });
-    return () => cancelAnimationFrame(raf);
-  }, [phase]);
 
   if (reduced || phase === 'done') return null;
 
@@ -137,7 +150,9 @@ export default function CinematicIntro() {
       className={`cine-intro${phase === 'fade' ? ' cine-intro--fade' : ''}`}
       aria-hidden="true"
     >
-      <CinematicLoader />
+      <CinematicLoader
+        onSequenceComplete={() => seqApiRef.current?.onSequenceComplete()}
+      />
     </div>
   );
 }

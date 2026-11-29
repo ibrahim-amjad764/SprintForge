@@ -177,7 +177,11 @@ function Particles({ mobile }: { mobile: boolean }) {
   return <canvas ref={ref} className="cine-particles" aria-hidden="true" />;
 }
 
-export default function CinematicLoader() {
+export default function CinematicLoader({
+  onSequenceComplete,
+}: {
+  onSequenceComplete?: () => void;
+} = {}) {
   const reduced = useSyncExternalStore(subscribeMotion, getReduced, getServerReduced);
   const mobile = useSyncExternalStore(subscribeMobile, getMobile, getServerMobile);
   const [statusIdx, setStatusIdx] = useState(0);
@@ -210,7 +214,7 @@ export default function CinematicLoader() {
               key={i}
               aria-hidden="true"
               className="cine-letter"
-              style={{ animationDelay: `${1.4 + i * 0.045}s` }}
+              style={{ animationDelay: `${2.6 + i * 0.07}s` }}
               onAnimationEnd={
                 i === LETTERS.length - 1 ? () => diag('Typography revealed') : undefined
               }
@@ -219,7 +223,18 @@ export default function CinematicLoader() {
             </span>
           ))}
         </h1>
-        <p className="cine-tagline" aria-hidden="true">ENGINEERING MOMENTUM</p>
+        <p
+          className="cine-tagline"
+          aria-hidden="true"
+          onAnimationEnd={(e) => {
+            // Tagline is the final one-shot choreography element —
+            // its animationend marks sequence completion. The
+            // progress bar and particles are ambient and continue.
+            if (e.animationName === 'sf-cine-fade') onSequenceComplete?.();
+          }}
+        >
+          ENGINEERING MOMENTUM
+        </p>
 
         {/* Indeterminate progress — honest: no fabricated percentage */}
         {!reduced && (
