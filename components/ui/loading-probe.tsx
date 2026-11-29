@@ -9,10 +9,16 @@ Dev-only loading diagnostics probe — mounted once in the root
 layout. Logs navigation/document/layout mount timings. Renders
 nothing; production bundle gets a no-op via the dev gate.
 */
+let logged = false;
+
 export default function LoadingProbe() {
   useEffect(() => {
-    diag('Browser navigation started');
-    diag('Root layout mounted');
+    // StrictMode double-mount guard — log the entry events once.
+    if (!logged) {
+      logged = true;
+      diag('Browser navigation started');
+      diag('Root layout mounted');
+    }
 
     const onDcl = () => diag('DOMContentLoaded');
     if (document.readyState === 'loading') {

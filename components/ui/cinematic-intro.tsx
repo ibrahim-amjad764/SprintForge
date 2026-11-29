@@ -20,6 +20,10 @@ Timing contract:
 
 const MIN_DURATION_MS = 4000;
 const FADE_MS = 650;
+// Never wait on window.load forever — if it hasn't fired by this
+// point the app is treated as ready anyway (graceful degradation;
+// the requested page is already mounted beneath the overlay).
+const MAX_WAIT_MS = 6000;
 
 function subscribeMotion(callback: () => void) {
   const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -35,13 +39,19 @@ type Phase = 'play' | 'fade' | 'done';
 export default function CinematicIntro() {
   const reduced = useSyncExternalStore(subscribeMotion, getReduced, getServerReduced);
   const [phase, setPhase] = useState<Phase>('play');
-  const bootedRef = useRef(false);
+  const mountedLoggedRef = useRef(false);
 
   useEffect(() => {
-    if (reduced || bootedRef.current) return;
-    bootedRef.current = true;
-    diag('CinematicIntro mounted');
-    diag('Cinematic animation started');
+    if (reduced) return;
+    // NOTE: no early-return guard here — React StrictMode runs
+    // effect → cleanup → effect. Each run must (re)arm its own
+    // timers/listeners; the previous run's cleanup already cleared
+    // them. A ref-based skip would leave the intro stuck forever.
+    if (!mountedLoggedRef.current) {
+      mountedLoggedRef.current = true;
+      diag('CinematicIntro mounted');
+      diag('Cinematic animation started');
+    }
 
     const startedAt = performance.now();
     let finished = false;
@@ -49,6 +59,8 @@ export default function CinematicIntro() {
     let fadeTimer: ReturnType<typeof setTimeout> | undefined;
     let doneTimer: ReturnType<typeof setTimeout> | undefined;
     let poll: ReturnType<typeof setInterval> | undefined;
+    let capTimer: ReturnType<typeof setTimeout> | undefined;
+    const onLoadEvent = () => onReady('load event');
 
     const beginFade = () => {
       if (finished) return;
@@ -72,29 +84,36 @@ export default function CinematicIntro() {
       }
     };
 
-    const onReady = () => {
-      diag('Window load event');
+    const onReady = (source: string) => {
+      diag(`Window load event (${source})`);
       diag('Application readiness detected');
       ready = true;
       maybeFinish();
     };
 
+    // Hard cap: never hold the intro past MAX_WAIT_MS waiting for
+    // window.load — proceed with the reveal regardless.
+    capTimer = setTimeout(() => {
+      if (!ready) onReady('timeout cap');
+    }, MAX_WAIT_MS);
+
     if (ready) {
       maybeFinish();
     } else {
-      window.addEventListener('load', onReady, { once: true });
+      window.addEventListener('load', onLoadEvent, { once: true });
       // readyState can lag the load event — poll as a safety net.
       poll = setInterval(() => {
         if (document.readyState === 'complete') {
           if (poll) clearInterval(poll);
-          onReady();
+          onReady('readyState poll');
         }
       }, 250);
     }
 
     return () => {
-      window.removeEventListener('load', onReady);
+      window.removeEventListener('load', onLoadEvent);
       if (poll) clearInterval(poll);
+      if (capTimer) clearTimeout(capTimer);
       if (fadeTimer) clearTimeout(fadeTimer);
       if (doneTimer) clearTimeout(doneTimer);
     };

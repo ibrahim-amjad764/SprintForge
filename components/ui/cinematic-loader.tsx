@@ -51,7 +51,12 @@ function Emblem({ detailed }: { detailed: boolean }) {
       className="cine-emblem"
       role="img"
       aria-label="SprintForge emblem"
-      onAnimationEnd={() => diag('SF emblem revealed')}
+      onAnimationEnd={(e) => {
+        // Child SVG animations (energy, rings, nodes, draws) bubble
+        // animationend up to the <svg> — only the emblem's own
+        // entrance animation counts.
+        if (e.animationName === 'sf-cine-emblem-in') diag('SF emblem revealed');
+      }}
     >
       <defs>
         <radialGradient id="cine-energy" cx="50%" cy="50%" r="50%">
