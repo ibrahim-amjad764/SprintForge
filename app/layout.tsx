@@ -19,6 +19,7 @@ const jetbrainsMono = JetBrains_Mono({
 
 import { AuthProvider } from '@/context/AuthContext';
 import CinematicIntro from '@/components/ui/cinematic-intro';
+import LoadingProbe from '@/components/ui/loading-probe';
 import { WorkspaceProvider } from '@/context/WorkspaceContext';
 import { ThemeProvider } from '@/components/theme/ThemeProvider';
 import { seo } from '@/lib/seo';
@@ -59,6 +60,7 @@ export default function RootLayout({
             parallel with app init, never blocks readiness, cannot
             replay on client-side navigation (layout persists). */}
         <CinematicIntro />
+        <LoadingProbe />
       </body>
     </html>
   );

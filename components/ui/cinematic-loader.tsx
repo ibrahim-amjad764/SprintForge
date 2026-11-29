@@ -2,6 +2,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { diag } from '@/lib/loading-diagnostics';
 
 /*
 Cinematic brand entrance — shown by app/loading.tsx while the
@@ -50,6 +51,7 @@ function Emblem({ detailed }: { detailed: boolean }) {
       className="cine-emblem"
       role="img"
       aria-label="SprintForge emblem"
+      onAnimationEnd={() => diag('SF emblem revealed')}
     >
       <defs>
         <radialGradient id="cine-energy" cx="50%" cy="50%" r="50%">
@@ -204,6 +206,9 @@ export default function CinematicLoader() {
               aria-hidden="true"
               className="cine-letter"
               style={{ animationDelay: `${1.4 + i * 0.045}s` }}
+              onAnimationEnd={
+                i === LETTERS.length - 1 ? () => diag('Typography revealed') : undefined
+              }
             >
               {ch}
             </span>

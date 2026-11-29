@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import CinematicLoader from '@/components/ui/cinematic-loader';
+import { diag, diagSummary } from '@/lib/loading-diagnostics';
 
 /*
 One-time cinematic brand entrance, mounted in the root layout.
@@ -39,6 +40,8 @@ export default function CinematicIntro() {
   useEffect(() => {
     if (reduced || bootedRef.current) return;
     bootedRef.current = true;
+    diag('CinematicIntro mounted');
+    diag('Cinematic animation started');
 
     const startedAt = performance.now();
     let finished = false;
@@ -50,6 +53,7 @@ export default function CinematicIntro() {
     const beginFade = () => {
       if (finished) return;
       finished = true;
+      diag('Fade-out started');
       setPhase('fade');
       doneTimer = setTimeout(() => setPhase('done'), FADE_MS);
     };
@@ -57,11 +61,20 @@ export default function CinematicIntro() {
     const maybeFinish = () => {
       if (finished || !ready) return;
       const remaining = MIN_DURATION_MS - (performance.now() - startedAt);
-      if (remaining <= 0) beginFade();
-      else fadeTimer = setTimeout(beginFade, remaining);
+      if (remaining <= 0) {
+        diag('Minimum 4000ms reached');
+        beginFade();
+      } else {
+        fadeTimer = setTimeout(() => {
+          diag('Minimum 4000ms reached');
+          beginFade();
+        }, remaining);
+      }
     };
 
     const onReady = () => {
+      diag('Window load event');
+      diag('Application readiness detected');
       ready = true;
       maybeFinish();
     };
@@ -86,6 +99,17 @@ export default function CinematicIntro() {
       if (doneTimer) clearTimeout(doneTimer);
     };
   }, [reduced]);
+
+  // Diagnostics: overlay lifecycle completion events.
+  useEffect(() => {
+    if (phase !== 'done') return;
+    diag('Overlay removed');
+    const raf = requestAnimationFrame(() => {
+      diag('Page visible');
+      diagSummary();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [phase]);
 
   if (reduced || phase === 'done') return null;
 
