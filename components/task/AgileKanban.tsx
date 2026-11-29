@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Task } from '../calendar/Calendar';
 import { Calendar, User, MoreVertical, Trash2, Edit2 } from 'lucide-react';
-import { toast } from 'react-hot-toast';
+import toast from '@/lib/toast';
 import { FilterState } from '../filters/GlobalFilter';
 
 interface AgileKanbanProps {

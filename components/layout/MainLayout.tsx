@@ -6,7 +6,7 @@ import { useState } from "react";
 import { usePathname } from "next/navigation";
 import Navbar from "./Navbar";
 import Sidebar from "./Sidebar";
-import { Toaster } from "react-hot-toast";
+import AppToaster from "@/components/ui/app-toaster";
 import SocketProvider from "@/components/realtime/SocketProvider";
 
 export default function MainLayout({
@@ -36,22 +36,7 @@ export default function MainLayout({
         sidebarOpen={sidebarOpen}
         onMenuToggle={() => setSidebarOpen((open) => !open)}
       />
-      <Toaster
-        position="top-right"
-        toastOptions={{
-          style: {
-            background: 'color-mix(in oklch, var(--popover) 88%, transparent)',
-            color: 'var(--popover-foreground)',
-            border: '1px solid var(--border)',
-            borderRadius: '12px',
-            boxShadow: 'var(--shadow-popover)',
-            backdropFilter: 'blur(12px)',
-            fontSize: '14px',
-          },
-          success: { iconTheme: { primary: 'var(--success)', secondary: 'var(--popover)' } },
-          error: { iconTheme: { primary: 'var(--destructive)', secondary: 'var(--popover)' } },
-        }}
-      />
+      <AppToaster />
 
       <div className="flex">
         {/* Mobile Sidebar Overlay */}

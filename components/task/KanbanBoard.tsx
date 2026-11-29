@@ -17,7 +17,7 @@ import {
   MoreVertical,
   Edit2,
 } from 'lucide-react';
-import toast from 'react-hot-toast';
+import toast from '@/lib/toast';
 import Link from 'next/link';
 
 interface Task {

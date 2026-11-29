@@ -337,6 +337,12 @@
   }
   .animate-modal-in { animation: sf-modal-in var(--dur-base) var(--ease-out) both; }
 
+  /* Toast entrance — short fade + settle from above */
+  @keyframes sf-toast-in {
+    from { opacity: 0; transform: translateY(-8px) scale(0.98); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
   /* Route-level page entrance — apply to the top-level page wrapper */
   .page-enter { animation: sf-enter var(--dur-slow) var(--ease-out) both; }
 

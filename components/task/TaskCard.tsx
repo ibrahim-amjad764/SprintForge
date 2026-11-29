@@ -2,7 +2,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { MoreVertical, ChevronUp, ChevronDown, Trash2, Edit2, Clock, CheckSquare } from 'lucide-react';
 import { apiRequest } from '@/lib/api';
-import { toast } from 'react-hot-toast';
+import toast from '@/lib/toast';
 
 interface Props {
   title: string;
