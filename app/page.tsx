@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Zap } from 'lucide-react';
 import { useAuthContext } from '@/context/AuthContext';
+import CinematicLoader from '@/components/ui/cinematic-loader';
 import ThemeToggle from '@/components/theme/ThemeToggle';
 import Hero from '@/components/landing/Hero';
 import Features from '@/components/landing/Features';
@@ -24,11 +25,10 @@ export default function Home() {
   }, [user, loading, router]);
 
   if (loading || user) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <p className="text-muted-foreground">Loading...</p>
-      </div>
-    );
+    // Session resolution is the real initial-entry wait — show the
+    // branded cinematic entrance instead of a bare "Loading..." text.
+    // It resolves in parallel; no artificial delay is added.
+    return <CinematicLoader />;
   }
 
   return (
