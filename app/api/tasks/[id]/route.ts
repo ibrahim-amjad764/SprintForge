@@ -3,7 +3,7 @@
 import { NextRequest } from "next/server";
 import { connectDB } from "@/lib/db";
 import { updateTask, deleteTask } from "@/services/task.service";
-import { recordActivity } from "@/services/activity.service";
+import { recordActivity, formatTaskStatus } from "@/services/activity.service";
 import { successResponse, errorResponse } from "@/utils/response";
 import { requireSession } from "@/lib/session";
 import { getMembershipForTask, canWriteWorkspace } from "@/lib/authorization";
@@ -41,7 +41,7 @@ export async function PUT(
         : body.assignee
           ? `assigned task "${task.title}"`
           : status
-            ? `moved task "${task.title}" to ${status}`
+            ? `moved task "${task.title}" to ${formatTaskStatus(status)}`
             : `updated task "${task.title}"`;
 
     recordActivity({

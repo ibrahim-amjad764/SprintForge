@@ -34,6 +34,23 @@ export function recordActivity(data: ActivityInput): void {
     });
 }
 
+// Human-readable task status for activity messages:
+// IN_PROGRESS → "In Progress", REVIEW → "In Review", etc.
+export function formatTaskStatus(status: string): string {
+  const labels: Record<string, string> = {
+    TODO: 'To Do',
+    IN_PROGRESS: 'In Progress',
+    REVIEW: 'In Review',
+    COMPLETED: 'Completed',
+  };
+  if (labels[status]) return labels[status];
+  return status
+    .toLowerCase()
+    .split('_')
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+}
+
 export async function getActivities(task: string) {
   return Activity.find({ task }).populate({ path: 'user', select: '_id name email avatar' }).sort({ createdAt: -1 });
 }
