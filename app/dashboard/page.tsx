@@ -19,14 +19,18 @@ export default async function DashboardPage() {
   ]);
 
   const activities = activityFeed.items.map((a) => {
-    // `user` is populated at runtime but typed as ObjectId — normalize.
-    const actor = a.user as unknown as { name?: string } | null;
+    // `user`/`project`/`workspace` are populated at runtime but typed
+    // as ObjectIds — normalize each defensively.
+    const actor = a.user as unknown as { name?: string; avatar?: string } | null;
+    const project = a.project as unknown as { name?: string } | null;
+    const workspace = a.workspace as unknown as { name?: string } | null;
     return {
       id: String(a._id),
       category: a.category ?? 'task',
       message: a.message,
       actorName: actor?.name ?? null,
-      resourceName: a.resourceName ?? null,
+      actorAvatar: actor?.avatar ?? null,
+      context: project?.name ?? workspace?.name ?? null,
       createdAt: a.createdAt ? a.createdAt.toISOString() : '',
     };
   });

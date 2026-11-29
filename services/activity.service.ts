@@ -55,6 +55,8 @@ export async function getActivitiesByWorkspaces(
   const [items, total] = await Promise.all([
     Activity.find(filter)
       .populate(ACTOR_POPULATE)
+      .populate({ path: 'project', select: 'name' })
+      .populate({ path: 'workspace', select: 'name' })
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(limit)
