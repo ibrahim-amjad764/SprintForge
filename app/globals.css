@@ -510,6 +510,27 @@
     to   { opacity: 1; transform: translateY(0); }
   }
 
+  /* One-time intro overlay — sits above everything, fades out once
+     both the ~4s minimum and window load are satisfied. */
+  .cine-intro {
+    position: fixed;
+    inset: 0;
+    z-index: 95;
+    opacity: 1;
+    pointer-events: auto;
+    transition: opacity 0.65s var(--ease-out);
+  }
+  .cine-intro--fade {
+    opacity: 0;
+    pointer-events: none;
+  }
+  /* The inner .cine-root is already position:fixed inset-0 — it fills
+     the overlay; keep its own z-index contained by this stacking
+     context. */
+  .cine-intro .cine-root {
+    position: absolute;
+  }
+
   /* Reduced motion — static branded card, no animation at all */
   @media (prefers-reduced-motion: reduce) {
     .cine-stage,

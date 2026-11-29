@@ -18,6 +18,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 import { AuthProvider } from '@/context/AuthContext';
+import CinematicIntro from '@/components/ui/cinematic-intro';
 import { WorkspaceProvider } from '@/context/WorkspaceContext';
 import { ThemeProvider } from '@/components/theme/ThemeProvider';
 import { seo } from '@/lib/seo';
@@ -54,6 +55,10 @@ export default function RootLayout({
             <WorkspaceProvider>{children}</WorkspaceProvider>
           </AuthProvider>
         </ThemeProvider>
+        {/* One-time brand entrance on fresh page load — plays in
+            parallel with app init, never blocks readiness, cannot
+            replay on client-side navigation (layout persists). */}
+        <CinematicIntro />
       </body>
     </html>
   );
