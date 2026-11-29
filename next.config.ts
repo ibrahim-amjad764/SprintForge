@@ -13,17 +13,22 @@ in dev/staging. Expected allowances:
 - img-src res.cloudinary.com: attachment/logo URLs are served from
   Cloudinary CDN.
 - connect-src ws:/wss:: Socket.IO realtime connections.
+- Paddle: checkout overlay iframe + Paddle.js CDN (cdn.paddle.com),
+  sandbox checkout assets (sandbox-cdn.paddle.com), Retain analytics
+  (public.profitwell.com script + *.profitwell.com beacons) loaded
+  by Paddle.js. Verified against paddle.js v2 source: sandbox env
+  pulls css/images from sandbox-cdn.paddle.com.
 - Stripe: checkout redirects to Stripe-hosted pages (no js.stripe.com
   on this origin); webhook is server-to-server.
 */
 const csp = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
-  "style-src 'self' 'unsafe-inline'",
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.paddle.com https://public.profitwell.com",
+  "style-src 'self' 'unsafe-inline' https://cdn.paddle.com https://sandbox-cdn.paddle.com",
   "img-src 'self' data: blob: https://res.cloudinary.com",
   "font-src 'self' data:",
-  "connect-src 'self' ws: wss: https://api.stripe.com",
-  "frame-src https://js.stripe.com https://hooks.stripe.com",
+  "connect-src 'self' ws: wss: https://*.paddle.com https://*.profitwell.com https://api.stripe.com",
+  "frame-src https://buy.paddle.com https://sandbox-buy.paddle.com https://js.stripe.com https://hooks.stripe.com",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
