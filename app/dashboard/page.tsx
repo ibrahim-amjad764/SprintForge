@@ -3,18 +3,19 @@ import { Suspense } from 'react';
 import Link from 'next/link';
 import MainLayout from '@/components/layout/MainLayout';
 import { connectDB } from '@/lib/db';
-import { getDashboardStats } from '@/services/dashboard.service';
+import { getDashboardData } from '@/services/dashboard.service';
 import { getActivityFeedForUser } from '@/services/activity.service';
 import { requirePageUserId } from '@/lib/page-guards';
 import Dashboard from '@/components/dashboard/Dashboard';
+import type { AttentionItem } from '@/components/dashboard/NeedsAttention';
 import CheckoutReturnNotice from '@/components/billing/CheckoutReturnNotice';
 
 export default async function DashboardPage() {
   await connectDB();
 
   const userId = await requirePageUserId();
-  const [stats, activityFeed] = await Promise.all([
-    getDashboardStats(userId),
+  const [dashboard, activityFeed] = await Promise.all([
+    getDashboardData(userId),
     getActivityFeedForUser(userId, { page: 1, limit: 20 }),
   ]);
 
@@ -34,6 +35,35 @@ export default async function DashboardPage() {
       createdAt: a.createdAt ? a.createdAt.toISOString() : '',
     };
   });
+
+  const now = new Date();
+  const attention: AttentionItem[] = dashboard.attention.map((t) => {
+    const project = t.project ?? null;
+    const assignee = t.assignee ?? null;
+    const projectId = project?._id ? String(project._id) : null;
+    const workspaceId = project?.workspace ? String(project.workspace) : null;
+    const taskId = String(t._id);
+    const href =
+      projectId && workspaceId
+        ? `/workspace/${workspaceId}/projects/${projectId}/tasks/${taskId}`
+        : null;
+    return {
+      id: taskId,
+      title: t.title,
+      status: t.status,
+      priority: t.priority,
+      dueDate: t.dueDate ? new Date(t.dueDate).toISOString() : null,
+      href,
+      projectName: project?.name ?? null,
+      assigneeName: assignee?.name ?? null,
+      isMe: assignee?._id != null && String(assignee._id) === userId,
+      isOverdue: !!t.dueDate && new Date(t.dueDate) < now,
+    };
+  });
+
+  const workspaceBase = dashboard.primaryWorkspaceId
+    ? `/workspace/${dashboard.primaryWorkspaceId}`
+    : null;
 
   return (
     <MainLayout>
@@ -55,7 +85,14 @@ export default async function DashboardPage() {
             Create Workspace
           </Link>
         </div>
-        <Dashboard stats={stats} activities={activities} />
+        <Dashboard
+          stats={dashboard.stats}
+          projects={dashboard.projects}
+          members={dashboard.members}
+          attention={attention}
+          activities={activities}
+          workspaceBase={workspaceBase}
+        />
       </div>
     </MainLayout>
   );
