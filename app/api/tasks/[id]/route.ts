@@ -3,6 +3,7 @@
 import { NextRequest } from "next/server";
 import { connectDB } from "@/lib/db";
 import { updateTask, deleteTask } from "@/services/task.service";
+import { recordActivity } from "@/services/activity.service";
 import { successResponse, errorResponse } from "@/utils/response";
 import { requireSession } from "@/lib/session";
 import { getMembershipForTask, canWriteWorkspace } from "@/lib/authorization";
@@ -30,6 +31,29 @@ export async function PUT(
     }
 
     const task = await updateTask(id, body);
+
+    const status = typeof body.status === "string" ? body.status : null;
+    const action =
+      status === "COMPLETED" ? "completed" : body.assignee ? "assigned" : "updated";
+    const message =
+      status === "COMPLETED"
+        ? `completed task "${task.title}"`
+        : body.assignee
+          ? `assigned task "${task.title}"`
+          : status
+            ? `moved task "${task.title}" to ${status}`
+            : `updated task "${task.title}"`;
+
+    recordActivity({
+      workspace: membership.workspaceId,
+      project: task.project ? String(task.project) : undefined,
+      task: id,
+      user: userId,
+      category: "task",
+      action,
+      message,
+      resourceName: task.title,
+    });
 
     // Revalidate project pages when task status changes
     if (body.status || body.project) {
@@ -67,6 +91,17 @@ export async function DELETE(
     }
 
     const task = await deleteTask(id);
+
+    recordActivity({
+      workspace: membership.workspaceId,
+      project: task?.project ? String(task.project) : undefined,
+      task: id,
+      user: userId,
+      category: "task",
+      action: "deleted",
+      message: `deleted task "${task?.title ?? "Untitled"}"`,
+      resourceName: task?.title,
+    });
 
     // Revalidate project pages when task is deleted
     if (task && task.project) {

@@ -8,6 +8,7 @@ import {
 import { successResponse, errorResponse } from '@/utils/response';
 import { requireSession } from '@/lib/session';
 import { getWorkspaceMembership } from '@/lib/authorization';
+import { recordActivity } from '@/services/activity.service';
 import type { WorkspaceRole } from '@/models/WorkspaceMember';
 import { apiError } from '@/utils/error-handler';
 
@@ -67,6 +68,15 @@ export async function PUT(
     if (!workspace) {
       return errorResponse('Workspace not found', 404);
     }
+
+    recordActivity({
+      workspace: id,
+      user: userId,
+      category: 'workspace',
+      action: 'updated',
+      message: `updated workspace "${workspace.name}"`,
+      resourceName: workspace.name,
+    });
 
     return successResponse(workspace, 'Workspace updated');
   } catch (error) {

@@ -12,6 +12,7 @@ import { assertPlanLimit } from "@/services/billing.service";
 import { successResponse, errorResponse } from "@/utils/response";
 import { requireSession } from "@/lib/session";
 import { getWorkspaceMembership, canWriteWorkspace } from "@/lib/authorization";
+import { recordActivity } from "@/services/activity.service";
 import { apiError } from '@/utils/error-handler';
 
 /*
@@ -54,6 +55,16 @@ export async function POST(request: NextRequest) {
       name: body.name,
       description: body.description,
       workspace: body.workspace,
+    });
+
+    recordActivity({
+      workspace: String(body.workspace),
+      project: String(project._id),
+      user: userId,
+      category: "project",
+      action: "created",
+      message: `created project "${project.name}"`,
+      resourceName: project.name,
     });
 
     return successResponse(project, "Project created");

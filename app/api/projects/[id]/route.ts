@@ -5,6 +5,7 @@ import { updateProject, deleteProject, unarchiveProject } from "@/services/proje
 import { successResponse, errorResponse } from "@/utils/response";
 import { requireSession } from "@/lib/session";
 import { getMembershipForProject, canWriteWorkspace } from "@/lib/authorization";
+import { recordActivity } from "@/services/activity.service";
 import { revalidatePath } from "next/cache";
 import { apiError } from '@/utils/error-handler';
 
@@ -28,15 +29,35 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ id:
         // Use unarchiveProject if unarchiving
         if (body.status === 'active' && body.unarchive) {
             const project = await unarchiveProject(id);
-            
+
+            recordActivity({
+                workspace: membership.workspaceId,
+                project: id,
+                user: userId,
+                category: 'project',
+                action: 'updated',
+                message: `unarchived project "${project?.name ?? 'Untitled'}"`,
+                resourceName: project?.name,
+            });
+
             // Revalidate projects list
             revalidatePath('/workspace/*/projects');
-            
+
             return successResponse(project, "Project unarchived");
         }
-        
+
         const project = await updateProject(id, body);
-        
+
+        recordActivity({
+            workspace: membership.workspaceId,
+            project: id,
+            user: userId,
+            category: 'project',
+            action: 'updated',
+            message: `updated project "${project?.name ?? body.name ?? 'Untitled'}"`,
+            resourceName: project?.name ?? body.name,
+        });
+
         // Revalidate projects list
         revalidatePath('/workspace/*/projects');
 
@@ -62,8 +83,18 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
             return errorResponse("Forbidden", 403);
         }
 
-        await deleteProject(id);
-        
+        const project = await deleteProject(id);
+
+        recordActivity({
+            workspace: membership.workspaceId,
+            project: id,
+            user: userId,
+            category: 'project',
+            action: 'deleted',
+            message: `deleted project "${project?.name ?? 'Untitled'}"`,
+            resourceName: project?.name,
+        });
+
         // Revalidate projects list
         revalidatePath('/workspace/*/projects');
         

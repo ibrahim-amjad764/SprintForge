@@ -6,6 +6,8 @@ import { createComment, getComments } from '@/services/comment.service';
 import { successResponse, errorResponse } from '@/utils/response';
 import { requireSession } from '@/lib/session';
 import { getMembershipForTask, canCommentWorkspace } from '@/lib/authorization';
+import { recordActivity } from '@/services/activity.service';
+import Task from '@/models/Task';
 import { apiError } from '@/utils/error-handler';
 
 export async function POST(request: NextRequest) {
@@ -30,6 +32,25 @@ export async function POST(request: NextRequest) {
       user: userId,
       text: body.text,
     });
+
+    // Resolve task title/project for the activity context —
+    // fire-and-forget so it never delays the response.
+    void Promise.resolve()
+      .then(() => Task.findById(body.task).select('title project').lean())
+      .then((t) => {
+        recordActivity({
+          workspace: membership.workspaceId,
+          project: t?.project ? String(t.project) : undefined,
+          task: String(body.task),
+          user: userId,
+          category: 'comment',
+          action: 'commented',
+          message: `commented on task "${t?.title ?? 'Untitled'}"`,
+          resourceName: t?.title,
+        });
+      })
+      .catch(() => {});
+
     return successResponse(comment, 'Comment Added');
   } catch (error) {
     return apiError(error, 'Server error');
