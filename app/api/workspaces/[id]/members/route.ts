@@ -8,6 +8,8 @@ import { getWorkspaceMembership } from '@/lib/authorization';
 import type { WorkspaceRole } from '@/models/WorkspaceMember';
 import { apiError } from '@/utils/error-handler';
 import { PlanLimitError } from '@/services/billing.service';
+import { recordActivity } from '@/services/activity.service';
+import User from '@/models/User';
 
 const VALID_ROLES: WorkspaceRole[] = ['OWNER', 'ADMIN', 'EDITOR', 'COMMENTER', 'VIEWER'];
 const ADMIN_ROLES: WorkspaceRole[] = ['OWNER', 'ADMIN'];
@@ -71,6 +73,22 @@ export async function POST(
       user: body.user,
       role,
     });
+
+    // Resolve the new member's display name for the activity message —
+    // fire-and-forget so it never delays the response or breaks it.
+    void Promise.resolve()
+      .then(() => User.findById(body.user).select('name').lean())
+      .then((u) => {
+        recordActivity({
+          workspace: id,
+          user: userId,
+          category: 'member',
+          action: 'joined',
+          message: `added ${u?.name ?? 'a member'} to the workspace`,
+          resourceName: u?.name,
+        });
+      })
+      .catch(() => {});
 
     return successResponse(member, 'Member added');
   } catch (error) {

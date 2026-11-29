@@ -1,9 +1,10 @@
 import { Zap } from 'lucide-react';
 
 /*
-Branded route-level loading state — matches the auth shell brand mark
-(Zap tile + wordmark) with a restrained pulse. Server component: no
-client JS, renders instantly while the segment loads.
+Route-level loading for the root segment. Kept lightweight: the
+one-time cinematic intro lives in the root layout (CinematicIntro)
+and plays only on fresh page loads — segment navigations get this
+branded shimmer instead of a replayed intro.
 */
 export default function Loading() {
   return (

@@ -202,47 +202,6 @@ export default function KanbanBoard({
 
         setTasks([...tasks, newTask]);
 
-        // Save to API
-        try {
-          const dbTask = {
-            title,
-            description,
-            project: currentProjectId,
-            priority,
-            assignee: assigneeId,
-            status: 'TODO',
-            dueDate: dueDate || undefined,
-          };
-
-          const response = await fetch('/api/tasks', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(dbTask),
-          });
-
-          if (response.ok) {
-            const data = await response.json();
-            if (data.success && data.data) {
-              // Transform back to Task interface
-              const transformedTask = {
-                _id: data.data._id,
-                title: data.data.title,
-                description: data.data.description,
-                status: data.data.status,
-                priority: data.data.priority,
-                assignee: data.data.assignee?._id || data.data.assignee,
-                assigneeName: data.data.assignee?.name,
-                projectId: data.data.project,
-                dueDate: data.data.dueDate,
-                createdAt: data.data.createdAt,
-              };
-              setTasks((prev) => prev.map((t) => (t._id === newTask._id ? transformedTask : t)));
-            }
-          }
-        } catch (error) {
-          console.error('Error creating task:', error);
-        }
-
         setTitle('');
         setDescription('');
         setPriority('MEDIUM');

@@ -16,6 +16,7 @@ import {
 } from '@/lib/authorization';
 import { revalidatePath } from 'next/cache';
 import Team from '@/models/Team';
+import { recordActivity } from '@/services/activity.service';
 import logger from '@/lib/logger';
 import { apiError } from '@/utils/error-handler';
 
@@ -141,7 +142,16 @@ export async function POST(request: NextRequest) {
       return errorResponse('Invalid teamId format', 400);
     }
 
-    const taskData: any = {
+    const taskData: {
+      title: string;
+      description: string;
+      project: string;
+      priority: string;
+      status: string;
+      assignee?: string;
+      teamId?: string;
+      dueDate?: Date;
+    } = {
       title: body.title.trim(),
       description: body.description?.trim() || '',
       project: projectField,
@@ -155,6 +165,17 @@ export async function POST(request: NextRequest) {
     if (processedDueDate) taskData.dueDate = processedDueDate;
 
     const task = await createTask(taskData);
+
+    recordActivity({
+      workspace: membership.workspaceId,
+      project: String(projectField),
+      task: String(task._id),
+      user: userId,
+      category: 'task',
+      action: 'created',
+      message: `created task "${task.title}"`,
+      resourceName: task.title,
+    });
 
     // Atomically increment team task counter if teamId is present
     if (body.teamId) {

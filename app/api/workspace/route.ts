@@ -11,6 +11,7 @@ import { autoSyncIdpGroups } from "@/services/idp-mapping.service";
 import { scheduleDataRetention } from "@/services/data-retention.service";
 import { successResponse, errorResponse } from "@/utils/response";
 import { getWorkspaceMembership } from "@/lib/authorization";
+import { recordActivity } from "@/services/activity.service";
 
 import { apiError } from '@/utils/error-handler';
 import { PlanLimitError } from '@/services/billing.service';
@@ -107,6 +108,15 @@ export async function POST(request: NextRequest) {
 
     // Dispatch webhook event
     await dispatchWorkspaceCreatedEvent(workspace);
+
+    recordActivity({
+      workspace: String(workspace._id),
+      user: userId,
+      category: 'workspace',
+      action: 'created',
+      message: `created workspace "${workspace.name}"`,
+      resourceName: workspace.name,
+    });
 
     return successResponse(workspace, "Workspace created");
   } catch (error) {

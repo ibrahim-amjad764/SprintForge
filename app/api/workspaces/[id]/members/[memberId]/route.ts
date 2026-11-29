@@ -8,6 +8,8 @@ import { requireSession } from '@/lib/session';
 import { getWorkspaceMembership } from '@/lib/authorization';
 import type { WorkspaceRole } from '@/models/WorkspaceMember';
 import { apiError } from '@/utils/error-handler';
+import { recordActivity } from '@/services/activity.service';
+import User from '@/models/User';
 
 const VALID_ROLES: WorkspaceRole[] = ['OWNER', 'ADMIN', 'EDITOR', 'COMMENTER', 'VIEWER'];
 const ADMIN_ROLES: WorkspaceRole[] = ['OWNER', 'ADMIN'];
@@ -27,7 +29,7 @@ async function getAuthorizedMember(
   }
 
   const member = await WorkspaceMember.findById(memberId)
-    .select('workspace role')
+    .select('workspace role user')
     .lean();
 
   if (!member || String(member.workspace) !== workspaceId) {
@@ -65,6 +67,21 @@ export async function PATCH(
     }
 
     const updated = await updateWorkspaceMember(memberId, role);
+
+    void Promise.resolve()
+      .then(() => User.findById(member.user).select('name').lean())
+      .then((u) => {
+        recordActivity({
+          workspace: id,
+          user: userId,
+          category: 'member',
+          action: 'updated',
+          message: `updated ${u?.name ?? 'a member'}'s role to ${role}`,
+          resourceName: u?.name,
+        });
+      })
+      .catch(() => {});
+
     return successResponse(updated, 'Member role updated');
   } catch (error) {
     return apiError(error, 'Server error');
@@ -97,6 +114,21 @@ export async function DELETE(
     }
 
     await removeWorkspaceMember(memberId);
+
+    void Promise.resolve()
+      .then(() => User.findById(member.user).select('name').lean())
+      .then((u) => {
+        recordActivity({
+          workspace: id,
+          user: userId,
+          category: 'member',
+          action: 'removed',
+          message: `removed ${u?.name ?? 'a member'} from the workspace`,
+          resourceName: u?.name,
+        });
+      })
+      .catch(() => {});
+
     return successResponse(null, 'Member removed');
   } catch (error) {
     return apiError(error, 'Server error');

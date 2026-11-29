@@ -115,6 +115,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { User } from "@/types/user";
 import { apiRequest } from "@/lib/api";
+import { diag } from '@/lib/loading-diagnostics';
 
 interface AuthContextType {
   user: User | null;
@@ -135,6 +136,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {
       setUser(null);
     } finally {
+      diag('Session check completed');
       setLoading(false);
     }
   }

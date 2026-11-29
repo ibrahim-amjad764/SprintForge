@@ -4,6 +4,7 @@ import Link from 'next/link';
 import MainLayout from '@/components/layout/MainLayout';
 import { connectDB } from '@/lib/db';
 import { getDashboardStats } from '@/services/dashboard.service';
+import { getActivityFeedForUser } from '@/services/activity.service';
 import { requirePageUserId } from '@/lib/page-guards';
 import Dashboard from '@/components/dashboard/Dashboard';
 import CheckoutReturnNotice from '@/components/billing/CheckoutReturnNotice';
@@ -12,7 +13,27 @@ export default async function DashboardPage() {
   await connectDB();
 
   const userId = await requirePageUserId();
-  const stats = await getDashboardStats(userId);
+  const [stats, activityFeed] = await Promise.all([
+    getDashboardStats(userId),
+    getActivityFeedForUser(userId, { page: 1, limit: 20 }),
+  ]);
+
+  const activities = activityFeed.items.map((a) => {
+    // `user`/`project`/`workspace` are populated at runtime but typed
+    // as ObjectIds — normalize each defensively.
+    const actor = a.user as unknown as { name?: string; avatar?: string } | null;
+    const project = a.project as unknown as { name?: string } | null;
+    const workspace = a.workspace as unknown as { name?: string } | null;
+    return {
+      id: String(a._id),
+      category: a.category ?? 'task',
+      message: a.message,
+      actorName: actor?.name ?? null,
+      actorAvatar: actor?.avatar ?? null,
+      context: project?.name ?? workspace?.name ?? null,
+      createdAt: a.createdAt ? a.createdAt.toISOString() : '',
+    };
+  });
 
   return (
     <MainLayout>
@@ -34,7 +55,7 @@ export default async function DashboardPage() {
             Create Workspace
           </Link>
         </div>
-        <Dashboard stats={stats} />
+        <Dashboard stats={stats} activities={activities} />
       </div>
     </MainLayout>
   );

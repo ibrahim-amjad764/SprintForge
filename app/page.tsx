@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Zap } from 'lucide-react';
 import { useAuthContext } from '@/context/AuthContext';
+import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import ThemeToggle from '@/components/theme/ThemeToggle';
 import Hero from '@/components/landing/Hero';
 import Features from '@/components/landing/Features';
@@ -24,9 +25,12 @@ export default function Home() {
   }, [user, loading, router]);
 
   if (loading || user) {
+    // The cinematic intro (root layout) already covered the entry
+    // window; if session resolution outlasts it, show a quiet branded
+    // spinner rather than replaying the full sequence.
     return (
       <div className="flex min-h-screen items-center justify-center">
-        <p className="text-muted-foreground">Loading...</p>
+        <LoadingSpinner label="Loading SprintForge" />
       </div>
     );
   }
