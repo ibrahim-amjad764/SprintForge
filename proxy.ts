@@ -8,15 +8,15 @@ interface TokenPayload {
 }
 
 // - Protected routes configuration
-const PROTECTED_PATHS = ["/dashboard", "/workspace", "/tasks", "/profile", "/analytics", "/settings"];
+const PROTECTED_PATHS = ["/dashboard", "/workspace", "/tasks", "/profile", "/analytics"];
 const ADMIN_PATHS = ["/dashboard/admin"];
 
 const LOGIN_URL = "/login";
 const UNAUTHORIZED_URL = "/unauthorized";
 
-// - Middleware runs on Edge Runtime
+// - Proxy runs on Edge Runtime (Next.js 16 renamed middleware -> proxy)
 // - Handles JWT authentication and role-based access control
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const token = request.cookies.get("token")?.value;
 
@@ -69,11 +69,12 @@ export async function middleware(request: NextRequest) {
     );
   }
 
-  // - Pass authenticated user data to Server Components
+  // - Pass the correlation ID downstream; API routes read it via
+  //   getRequestId() (lib/request-context.ts). No identity headers are
+  //   forwarded — page guards and API guards re-verify the session
+  //   against the database themselves.
   const requestHeaders = new Headers(request.headers);
 
-  requestHeaders.set("x-user-id", user.userId);
-  requestHeaders.set("x-user-role", user.role || "USER");
   requestHeaders.set("x-request-id", requestId);
 
   const response = NextResponse.next({

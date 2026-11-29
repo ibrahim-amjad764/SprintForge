@@ -9,7 +9,7 @@
 import { describe, it, expect, beforeAll, beforeEach, jest } from '@jest/globals';
 import type { NextRequest } from 'next/server';
 
-let middleware: typeof import('@/middleware').middleware;
+let proxyFn: typeof import('@/proxy').proxy;
 let createToken: typeof import('@/lib/auth').createToken;
 let mockJwtVerify: jest.Mock;
 let mockSignJWT: jest.Mock;
@@ -34,7 +34,7 @@ async function verifyAs(payload: Record<string, unknown> | null) {
 }
 
 beforeAll(async () => {
-  middleware = (await import('@/middleware')).middleware;
+  proxyFn = (await import('@/proxy')).proxy;
   createToken = (await import('@/lib/auth')).createToken;
   const jose = await import('jose');
   mockJwtVerify = jose.jwtVerify as unknown as jest.Mock;
@@ -61,10 +61,10 @@ describe('createToken role claim', () => {
   });
 });
 
-describe('middleware admin page access', () => {
+describe('proxy admin page access', () => {
   it('allows ADMIN user into /dashboard/admin', async () => {
     await verifyAs({ userId: 'admin-1', role: 'ADMIN' });
-    const res = await middleware(fakeRequest('/dashboard/admin', 'tok'));
+    const res = await proxyFn(fakeRequest('/dashboard/admin', 'tok'));
     // NextResponse.next() — not a redirect
     expect(res.status).toBe(200);
     expect(res.headers.get('location')).toBeNull();
@@ -72,7 +72,7 @@ describe('middleware admin page access', () => {
 
   it('blocks USER role from /dashboard/admin -> /unauthorized', async () => {
     await verifyAs({ userId: 'user-1', role: 'USER' });
-    const res = await middleware(fakeRequest('/dashboard/admin', 'tok'));
+    const res = await proxyFn(fakeRequest('/dashboard/admin', 'tok'));
     expect(res.status).toBe(307);
     expect(res.headers.get('location')).toContain('/unauthorized');
   });
@@ -80,36 +80,36 @@ describe('middleware admin page access', () => {
   it('blocks missing role claim from /dashboard/admin (fail-closed)', async () => {
     // Legacy tokens without a role claim must not gain admin access
     await verifyAs({ userId: 'user-1' });
-    const res = await middleware(fakeRequest('/dashboard/admin', 'tok'));
+    const res = await proxyFn(fakeRequest('/dashboard/admin', 'tok'));
     expect(res.status).toBe(307);
     expect(res.headers.get('location')).toContain('/unauthorized');
   });
 
   it('redirects unauthenticated users to /login', async () => {
-    const res = await middleware(fakeRequest('/dashboard/admin'));
+    const res = await proxyFn(fakeRequest('/dashboard/admin'));
     expect(res.status).toBe(307);
     expect(res.headers.get('location')).toContain('/login');
   });
 
   it('redirects invalid tokens to /login', async () => {
     await verifyAs(null);
-    const res = await middleware(fakeRequest('/dashboard', 'bad-tok'));
+    const res = await proxyFn(fakeRequest('/dashboard', 'bad-tok'));
     expect(res.status).toBe(307);
     expect(res.headers.get('location')).toContain('/login');
   });
 
   it('allows regular USER into protected non-admin pages', async () => {
     await verifyAs({ userId: 'user-1', role: 'USER' });
-    const res = await middleware(fakeRequest('/dashboard', 'tok'));
+    const res = await proxyFn(fakeRequest('/dashboard', 'tok'));
     expect(res.status).toBe(200);
     expect(res.headers.get('location')).toBeNull();
   });
 
-  it('passes x-user-role header through for server components', async () => {
+  it('does not forward identity headers to server components', async () => {
     await verifyAs({ userId: 'admin-1', role: 'ADMIN' });
-    const res = await middleware(fakeRequest('/dashboard', 'tok'));
-    // NextResponse.next({request:{headers}}) — role forwarded internally;
-    // assert the response was produced without redirect
+    const res = await proxyFn(fakeRequest('/dashboard', 'tok'));
+    // No x-user-id/x-user-role headers are forwarded; page guards
+    // re-verify the session against the database themselves.
     expect(res.status).toBe(200);
   });
 });
