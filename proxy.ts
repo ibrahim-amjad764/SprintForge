@@ -120,7 +120,6 @@ export const config = {
     "/tasks/:path*",
     "/profile/:path*",
     "/analytics/:path*",
-    "/settings/:path*",
     "/api/:path*",
   ],
 };
