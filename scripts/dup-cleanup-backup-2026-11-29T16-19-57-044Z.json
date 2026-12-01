@@ -1,0 +1,72 @@
+{
+  "exportedAt": "2026-11-29T16:19:57.044Z",
+  "reason": "KanbanBoard double-POST orphan cleanup",
+  "tasks": [
+    {
+      "_id": "6aff1b775f87a5e091a62d18",
+      "title": "DataBase  (Supabase)",
+      "description": "Database (Supabase) stores and manages application data securely, providing real-time data synchronization, authentication, and efficient database operations for smooth and reliable application performance.",
+      "project": "6aff1a645f87a5e091a62d13",
+      "assignee": "6afcaaf5826b8c925e0b3d31",
+      "status": "TODO",
+      "priority": "MEDIUM",
+      "createdAt": "2026-11-19T15:53:27.522Z",
+      "updatedAt": "2026-11-19T15:53:27.522Z",
+      "__v": 0
+    },
+    {
+      "_id": "6aff1b775f87a5e091a62d19",
+      "title": "DataBase  (Supabase)",
+      "description": "Database (Supabase) stores and manages application data securely, providing real-time data synchronization, authentication, and efficient database operations for smooth and reliable application performance.",
+      "project": "6aff1a645f87a5e091a62d13",
+      "assignee": "6afcaaf5826b8c925e0b3d31",
+      "status": "TODO",
+      "priority": "MEDIUM",
+      "dueDate": "2027-02-27T19:00:00.000Z",
+      "createdAt": "2026-11-19T15:53:27.927Z",
+      "updatedAt": "2026-11-19T15:54:11.556Z",
+      "__v": 0
+    },
+    {
+      "_id": "6b0c48f201303f1f018cfcce",
+      "title": "UI Refinement",
+      "description": "",
+      "project": "6aff1a645f87a5e091a62d13",
+      "assignee": "6afcaaf5826b8c925e0b3d31",
+      "status": "TODO",
+      "priority": "MEDIUM",
+      "createdAt": "2026-11-29T15:46:58.153Z",
+      "updatedAt": "2026-11-29T15:46:58.153Z",
+      "__v": 0
+    },
+    {
+      "_id": "6b0c48f201303f1f018cfcd0",
+      "title": "UI Refinement",
+      "description": "",
+      "project": "6aff1a645f87a5e091a62d13",
+      "assignee": "6afcaaf5826b8c925e0b3d31",
+      "status": "IN_PROGRESS",
+      "priority": "MEDIUM",
+      "dueDate": "2027-01-28T19:00:00.000Z",
+      "createdAt": "2026-11-29T15:46:58.547Z",
+      "updatedAt": "2026-11-29T15:47:03.582Z",
+      "__v": 0
+    }
+  ],
+  "activities": [
+    {
+      "_id": "6b0c48f201303f1f018cfccf",
+      "task": "6b0c48f201303f1f018cfcce",
+      "project": "6aff1a645f87a5e091a62d13",
+      "workspace": "6afee41a0ac3a07a563149e3",
+      "user": "6afcaaf5826b8c925e0b3d31",
+      "category": "task",
+      "action": "created",
+      "message": "created task \"UI Refinement\"",
+      "resourceName": "UI Refinement",
+      "createdAt": "2026-11-29T15:46:58.238Z",
+      "updatedAt": "2026-11-29T15:46:58.238Z",
+      "__v": 0
+    }
+  ]
+}
