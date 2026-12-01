@@ -465,7 +465,7 @@
     padding-left: 0.5em;
     color: rgba(140, 180, 240, 0.55);
     opacity: 0;
-    animation: sf-cine-fade 0.9s ease-out 4.3s forwards;
+    animation: sf-cine-fade 0.9s ease-out 11.3s forwards;
   }
   @keyframes sf-cine-fade {
     to { opacity: 1; }

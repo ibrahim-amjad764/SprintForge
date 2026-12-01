@@ -22,10 +22,11 @@ Timing contract:
 
 const FADE_MS = 650;
 // Never wait on window.load forever — app treated as ready anyway.
-const MAX_WAIT_MS = 6000;
+const MAX_WAIT_MS = 12000;
 // Absolute ceiling: even if sequence-complete never fires (e.g. a
 // missed animationend), the overlay cannot stay up past this.
-const SAFETY_MS = 8500;
+// Must exceed the tagline choreography end (~12.2s with 11.3s delay).
+const SAFETY_MS = 15000;
 
 function subscribeMotion(callback: () => void) {
   const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
