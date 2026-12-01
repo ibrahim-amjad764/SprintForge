@@ -8,17 +8,32 @@ import { Eye, EyeOff, Zap } from 'lucide-react';
 import { apiRequest } from '@/lib/api';
 import { authInputClass, authLabelClass, authPrimaryButtonClass } from './auth-styles';
 
+const USERNAME_REGEX = /^[a-zA-Z0-9_]{3,20}$/;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+interface FieldErrors {
+  name?: string;
+  email?: string;
+  username?: string;
+  password?: string;
+  confirmPassword?: string;
+}
+
 export default function RegisterForm() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [form, setForm] = useState({
     name: '',
     email: '',
+    username: '',
     password: '',
     confirmPassword: '',
+    // Honeypot — hidden from humans, bots auto-fill it
+    website: '',
   });
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -26,19 +41,42 @@ export default function RegisterForm() {
       ...form,
       [e.target.name]: e.target.value,
     });
+    // Clear the field's error as the user corrects it
+    if (fieldErrors[e.target.name as keyof FieldErrors]) {
+      setFieldErrors((prev) => ({ ...prev, [e.target.name]: undefined }));
+    }
+  }
+
+  function validate(): FieldErrors {
+    const errors: FieldErrors = {};
+
+    if (form.name.trim().length < 2) {
+      errors.name = 'Full name must be at least 2 characters.';
+    }
+    if (!EMAIL_REGEX.test(form.email.trim())) {
+      errors.email = 'Enter a valid email address.';
+    }
+    if (!USERNAME_REGEX.test(form.username.trim())) {
+      errors.username = 'Username must be 3-20 characters: letters, numbers, underscores.';
+    }
+    if (form.password.length < 6) {
+      errors.password = 'Password must be at least 6 characters.';
+    }
+    if (form.password !== form.confirmPassword) {
+      errors.confirmPassword = 'Passwords do not match.';
+    }
+
+    return errors;
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading) return;
 
-    // Background validation checks
-    if (form.password.length < 6) {
-      setError('Password must be at least 6 characters long.');
-      return;
-    }
-
-    if (form.password !== form.confirmPassword) {
-      setError('Passwords do not match.');
+    const errors = validate();
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      setError('Please fix the highlighted fields.');
       return;
     }
 
@@ -46,11 +84,10 @@ export default function RegisterForm() {
       setLoading(true);
       setError('');
 
-      // Form body excludes confirmPassword before API call
-      const { name, email, password } = form;
+      const { name, email, username, password, website } = form;
       await apiRequest('/api/auth/register', {
         method: 'POST',
-        body: JSON.stringify({ name, email, password }),
+        body: JSON.stringify({ name, email, username, password, website }),
       });
 
       router.push('/login?registered=true');
@@ -60,6 +97,8 @@ export default function RegisterForm() {
       setLoading(false);
     }
   }
+
+  const fieldErrorClass = 'mt-1 text-xs text-destructive';
 
   return (
     <div className="w-full font-sans animate-scale-in">
@@ -88,6 +127,18 @@ export default function RegisterForm() {
       )}
 
       <form onSubmit={handleSubmit} className="space-y-4">
+        {/* Honeypot — visually hidden, ignored by humans */}
+        <input
+          type="text"
+          name="website"
+          value={form.website}
+          onChange={handleChange}
+          className="hidden"
+          tabIndex={-1}
+          autoComplete="off"
+          aria-hidden="true"
+        />
+
         <div>
           <label htmlFor="name" className={authLabelClass}>
             Full name
@@ -101,12 +152,14 @@ export default function RegisterForm() {
             className={authInputClass}
             autoComplete="name"
             required
+            aria-invalid={!!fieldErrors.name}
           />
+          {fieldErrors.name && <p className={fieldErrorClass}>{fieldErrors.name}</p>}
         </div>
 
         <div>
           <label htmlFor="email" className={authLabelClass}>
-            Email
+            Email address
           </label>
           <input
             id="email"
@@ -118,7 +171,34 @@ export default function RegisterForm() {
             className={authInputClass}
             autoComplete="email"
             required
+            aria-invalid={!!fieldErrors.email}
           />
+          {fieldErrors.email && <p className={fieldErrorClass}>{fieldErrors.email}</p>}
+        </div>
+
+        <div>
+          <label htmlFor="username" className={authLabelClass}>
+            Username
+          </label>
+          <input
+            id="username"
+            name="username"
+            placeholder="ada_lovelace"
+            type="text"
+            value={form.username}
+            onChange={handleChange}
+            className={authInputClass}
+            autoComplete="username"
+            required
+            aria-invalid={!!fieldErrors.username}
+          />
+          {fieldErrors.username ? (
+            <p className={fieldErrorClass}>{fieldErrors.username}</p>
+          ) : (
+            <p className="mt-1 text-xs text-muted-foreground">
+              3-20 characters — letters, numbers, underscores.
+            </p>
+          )}
         </div>
 
         <div>
@@ -136,6 +216,7 @@ export default function RegisterForm() {
               className={`${authInputClass} pr-11`}
               autoComplete="new-password"
               required
+              aria-invalid={!!fieldErrors.password}
             />
             <button
               type="button"
@@ -150,6 +231,7 @@ export default function RegisterForm() {
               )}
             </button>
           </div>
+          {fieldErrors.password && <p className={fieldErrorClass}>{fieldErrors.password}</p>}
         </div>
 
         <div>
@@ -167,6 +249,7 @@ export default function RegisterForm() {
               className={`${authInputClass} pr-11`}
               autoComplete="new-password"
               required
+              aria-invalid={!!fieldErrors.confirmPassword}
             />
             <button
               type="button"
@@ -181,6 +264,9 @@ export default function RegisterForm() {
               )}
             </button>
           </div>
+          {fieldErrors.confirmPassword && (
+            <p className={fieldErrorClass}>{fieldErrors.confirmPassword}</p>
+          )}
         </div>
 
         <button

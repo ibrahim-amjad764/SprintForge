@@ -87,6 +87,54 @@ export function rateLimit(
 }
 
 /*
+    Record a hit unconditionally and return the number of hits
+    currently inside the window. Used for failure counters (e.g.
+    auth lockouts) where every event counts and the caller decides
+    what the count means — unlike rateLimit(), this never denies.
+*/
+export function hitRateLimit(
+  key: string,
+  windowMs: number = DEFAULT_WINDOW_MS,
+): number {
+  const now = Date.now();
+
+  evictIfNeeded();
+
+  const bucket = buckets.get(key);
+  const hits = (bucket?.hits ?? []).filter((t) => now - t < windowMs);
+  hits.push(now);
+  buckets.set(key, { hits });
+
+  return hits.length;
+}
+
+/*
+    Return the number of hits currently inside the window WITHOUT
+    recording a new one. Pair with hitRateLimit for lockout checks.
+*/
+export function peekRateLimit(
+  key: string,
+  windowMs: number = DEFAULT_WINDOW_MS,
+): number {
+  const now = Date.now();
+  const bucket = buckets.get(key);
+  if (!bucket) {
+    return 0;
+  }
+  const hits = bucket.hits.filter((t) => now - t < windowMs);
+  bucket.hits = hits;
+  if (hits.length === 0) {
+    buckets.delete(key);
+  }
+  return hits.length;
+}
+
+/* Clear all recorded hits for a key (e.g. on successful login). */
+export function resetRateLimit(key: string): void {
+  buckets.delete(key);
+}
+
+/*
     Best-effort client IP extraction.
 
     Preference order:

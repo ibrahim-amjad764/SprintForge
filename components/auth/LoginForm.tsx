@@ -5,10 +5,22 @@
 import { useState, Suspense, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Eye, EyeOff, X, Zap } from 'lucide-react';
+import { Eye, EyeOff, X, Zap, ShieldAlert } from 'lucide-react';
 import { apiRequest } from '@/lib/api';
 import { useAuthContext } from '@/context/AuthContext';
 import { authInputClass, authLabelClass, authPrimaryButtonClass } from './auth-styles';
+
+// Must match the server-side lockout window in app/api/auth/login/route.ts
+const LOCKOUT_MS = 15 * 60 * 1000;
+const MAX_ATTEMPTS = 3;
+const LOCKOUT_MESSAGE = 'Too many attempts. Please try again later.';
+
+function formatCountdown(ms: number) {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${s.toString().padStart(2, '0')}`;
+}
 
 function LoginContent() {
   const router = useRouter();
@@ -18,6 +30,9 @@ function LoginContent() {
 
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [failedAttempts, setFailedAttempts] = useState(0);
+  const [lockUntil, setLockUntil] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
 
   // Custom Toast State Configuration
   const [toast, setToast] = useState<{
@@ -34,6 +49,26 @@ function LoginContent() {
     password: '',
   });
 
+  const isLocked = lockUntil !== null && now < lockUntil;
+  const lockRemaining = isLocked ? lockUntil - now : 0;
+
+  // Countdown ticker while locked; auto-release inside the interval
+  // callback when the cooldown ends (setState in callbacks is fine —
+  // the lint rule only bans synchronous setState in the effect body).
+  useEffect(() => {
+    if (lockUntil === null) return;
+    const timer = setInterval(() => {
+      const t = Date.now();
+      setNow(t);
+      if (t >= lockUntil) {
+        setLockUntil(null);
+        setFailedAttempts(0);
+        setToast({ message: 'Cooldown finished — you can try again.', type: 'success' });
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [lockUntil]);
+
   // Automatically hide the registration success toast after 4 seconds
   useEffect(() => {
     if (!isRegistered) return;
@@ -49,8 +84,15 @@ function LoginContent() {
     });
   }
 
+  function activateLockout() {
+    setLockUntil(Date.now() + LOCKOUT_MS);
+    setNow(Date.now());
+    setFailedAttempts(MAX_ATTEMPTS);
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (isLocked || loading) return;
 
     try {
       setLoading(true);
@@ -72,14 +114,33 @@ function LoginContent() {
       }, 1000);
 
     } catch (err) {
-      setToast({
-        message: err instanceof Error ? err.message : 'Invalid email or password.',
-        type: 'error'
-      });
+      const status = err instanceof Error && 'status' in err
+        ? (err as Error & { status?: number }).status
+        : undefined;
+      const code = err instanceof Error && 'code' in err
+        ? (err as Error & { code?: string }).code
+        : undefined;
+
+      if (status === 429 && code === 'TOO_MANY_ATTEMPTS') {
+        // Server-side lockout — mirror it in the UI
+        activateLockout();
+      } else {
+        const attempts = failedAttempts + 1;
+        setFailedAttempts(attempts);
+        if (attempts >= MAX_ATTEMPTS) {
+          activateLockout();
+        }
+        setToast({
+          message: err instanceof Error ? err.message : 'Invalid email or password.',
+          type: 'error'
+        });
+      }
     } finally {
       setLoading(false);
     }
   }
+
+  const attemptsRemaining = MAX_ATTEMPTS - failedAttempts;
 
   return (
     <div className="w-full font-sans relative animate-scale-in">
@@ -123,21 +184,37 @@ function LoginContent() {
         </Link>
       </p>
 
+      {isLocked && (
+        <div
+          role="alert"
+          className="mb-4 flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300"
+        >
+          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <div>
+            <p className="font-semibold">{LOCKOUT_MESSAGE}</p>
+            <p className="mt-0.5 text-xs opacity-80">
+              Try again in {formatCountdown(lockRemaining)}
+            </p>
+          </div>
+        </div>
+      )}
+
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label htmlFor="email" className={authLabelClass}>
-            Email
+            Email or username
           </label>
           <input
             id="email"
             name="email"
-            type="email"
-            placeholder="you@company.com"
+            type="text"
+            placeholder="you@company.com or username"
             value={form.email}
             onChange={handleChange}
             className={authInputClass}
-            autoComplete="email"
+            autoComplete="username"
             required
+            disabled={isLocked}
           />
         </div>
 
@@ -164,6 +241,7 @@ function LoginContent() {
               className={`${authInputClass} pr-11`}
               autoComplete="current-password"
               required
+              disabled={isLocked}
             />
             <button
               type="button"
@@ -180,12 +258,19 @@ function LoginContent() {
           </div>
         </div>
 
+        {!isLocked && failedAttempts > 0 && (
+          <p className="text-xs text-amber-600 dark:text-amber-400">
+            {attemptsRemaining} attempt{attemptsRemaining === 1 ? '' : 's'} remaining
+            before a temporary lockout.
+          </p>
+        )}
+
         <button
           type="submit"
-          disabled={loading}
+          disabled={loading || isLocked}
           className={authPrimaryButtonClass}
         >
-          {loading ? 'Signing in…' : 'Sign in'}
+          {isLocked ? 'Locked' : loading ? 'Signing in…' : 'Sign in'}
         </button>
       </form>
     </div>

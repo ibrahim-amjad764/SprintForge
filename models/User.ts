@@ -18,6 +18,7 @@ import mongoose, { Schema, Model } from 'mongoose';
 export interface IUser {
   name: string;
   email: string;
+  username?: string;
   password: string;
   avatar?: string;
   role: 'USER' | 'ADMIN';
@@ -41,6 +42,15 @@ const UserSchema = new Schema<IUser>(
       required: true,
       unique: true,
       lowercase: true,
+    },
+
+    // Optional public handle — unique when present (sparse index so
+    // legacy users without one don't collide on null).
+    username: {
+      type: String,
+      lowercase: true,
+      trim: true,
+      match: /^[a-z0-9_]{3,20}$/,
     },
 
     password: {
@@ -81,6 +91,8 @@ const UserSchema = new Schema<IUser>(
 
   { timestamps: true }
 );
+
+UserSchema.index({ username: 1 }, { unique: true, sparse: true });
 
 const User: Model<IUser> =
   mongoose.models.User || mongoose.model<IUser>('User', UserSchema);

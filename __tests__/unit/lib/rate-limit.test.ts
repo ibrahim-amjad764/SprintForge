@@ -1,5 +1,5 @@
 import { describe, it, expect } from '@jest/globals';
-import { rateLimit, getClientIP } from '@/lib/rate-limit';
+import { rateLimit, hitRateLimit, peekRateLimit, resetRateLimit, getClientIP } from '@/lib/rate-limit';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -56,6 +56,39 @@ describe('rateLimit', () => {
 
     // A recently-inserted key is still tracked → still limited.
     expect(rateLimit('t1:evict-trigger', 1, 60_000)).toBe(false);
+  });
+});
+
+describe('failure-counter helpers (hitRateLimit / peekRateLimit / resetRateLimit)', () => {
+  it('hitRateLimit records every hit and returns the in-window count', () => {
+    expect(hitRateLimit('t2:a', 60_000)).toBe(1);
+    expect(hitRateLimit('t2:a', 60_000)).toBe(2);
+    expect(hitRateLimit('t2:a', 60_000)).toBe(3);
+  });
+
+  it('peekRateLimit counts without recording', () => {
+    hitRateLimit('t2:b', 60_000);
+    hitRateLimit('t2:b', 60_000);
+    expect(peekRateLimit('t2:b', 60_000)).toBe(2);
+    // Peek must not add a hit — count stays 2
+    expect(peekRateLimit('t2:b', 60_000)).toBe(2);
+    expect(hitRateLimit('t2:b', 60_000)).toBe(3);
+  });
+
+  it('resetRateLimit clears the counter (post-success behavior)', () => {
+    hitRateLimit('t2:c', 60_000);
+    hitRateLimit('t2:c', 60_000);
+    resetRateLimit('t2:c');
+    expect(peekRateLimit('t2:c', 60_000)).toBe(0);
+    expect(hitRateLimit('t2:c', 60_000)).toBe(1);
+  });
+
+  it('hits expire with the window', async () => {
+    hitRateLimit('t2:d', 30);
+    hitRateLimit('t2:d', 30);
+    expect(peekRateLimit('t2:d', 30)).toBe(2);
+    await sleep(40);
+    expect(peekRateLimit('t2:d', 30)).toBe(0);
   });
 });
 
