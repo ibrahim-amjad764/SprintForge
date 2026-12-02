@@ -924,6 +924,17 @@ export default function TeamManagement({
                           <Archive className="h-4 w-4" />
                           {team.status === 'active' ? 'Archive' : 'Unarchive'}
                         </button>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteTeam(team.id);
+                            setShowMenu(null);
+                          }}
+                          className="flex w-full items-center gap-2 px-4 py-2 text-left text-red-600 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-500/10"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                          Delete Team
+                        </button>
                       </div>
                     )}
                   </div>
@@ -1017,15 +1028,16 @@ export default function TeamManagement({
                   </div>
                 )}
 
-                {/* Actions */}
-                <div className="flex gap-2">
+                {/* Actions — one primary CTA + uniform icon buttons.
+                    Destructive ops (archive/delete) live in the "…" menu. */}
+                <div className="flex items-center gap-2 border-t border-border pt-4">
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
                       setSelectedTeam(team);
                       setShowMemberModal(true);
                     }}
-                    className="flex flex-1 items-center justify-center gap-2 rounded-lg border px-4 py-2 transition-colors hover:bg-muted"
+                    className="flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
                   >
                     <Plus className="h-4 w-4" />
                     Add Member
@@ -1038,62 +1050,40 @@ export default function TeamManagement({
                       setQuickTaskTitle('');
                       setQuickTaskAssigneeId(undefined);
                     }}
-                    className="rounded-lg border px-3 py-2 hover:bg-muted"
+                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                     title="Quick Add Task"
                   >
-                    <FileText className="h-4 w-4 text-muted-foreground" />
+                    <FileText className="h-4 w-4" />
                   </button>
-                  {/* Direct Team Calendar Navigation */}
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
                       handleTeamCalendarDirect(team.id);
                     }}
-                    className="flex items-center gap-1.5 rounded-lg bg-muted px-3 py-1.5 text-xs font-semibold text-foreground transition hover:bg-muted"
-                    title="View Team Calendar"
+                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    title="Team Calendar"
                   >
-                    <CalendarDays className="h-3.5 w-3.5" />
-                    View Team Calendar
+                    <CalendarDays className="h-4 w-4" />
                   </button>
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
                       handleCommunicationClick('chat');
                     }}
-                    className="rounded-lg border px-3 py-2 hover:bg-muted"
+                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                     title="Team Chat"
                   >
-                    <MessageSquare className="h-4 w-4 text-muted-foreground" />
+                    <MessageSquare className="h-4 w-4" />
                   </button>
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
                       handleCommunicationClick('video');
                     }}
-                    className="rounded-lg border px-3 py-2 hover:bg-muted"
+                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                     title="Video Call"
                   >
-                    <Video className="h-4 w-4 text-muted-foreground" />
-                  </button>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleArchiveTeam(team.id);
-                    }}
-                    className="rounded-lg border px-3 py-2 hover:bg-muted"
-                    title={team.status === 'active' ? 'Archive' : 'Unarchive'}
-                  >
-                    <Archive className="h-4 w-4" />
-                  </button>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleDeleteTeam(team.id);
-                    }}
-                    className="rounded-lg border px-3 py-2 text-red-600 dark:text-red-300 hover:bg-red-50 dark:bg-red-500/10"
-                    title="Delete"
-                  >
-                    <Trash2 className="h-4 w-4" />
+                    <Video className="h-4 w-4" />
                   </button>
                 </div>
               </div>
