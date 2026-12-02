@@ -40,18 +40,21 @@ interface DbTeam {
   createdAt: string;
 }
 
+interface WorkspaceProject {
+  id: string;
+  name: string;
+}
+
 interface TeamsClientProps {
-  projectId: string;
-  projectName: string;
   workspaceId: string;
+  projects: WorkspaceProject[];
 }
 
 const PAGE_SIZE = 20;
 
 export default function TeamsClient({
-  projectId,
-  projectName,
   workspaceId,
+  projects,
 }: TeamsClientProps) {
   const [teams, setTeams] = useState<Team[]>([]);
   const [loading, setLoading] = useState(true);
@@ -95,7 +98,7 @@ export default function TeamsClient({
           id: dbTeam._id,
           name: dbTeam.name,
           projectId: dbTeam.workspace,
-          projectName: projectName,
+          projectName: 'Workspace',
           members: (dbTeam.members || []).map((member) => ({
             id: member._id,
             name: member.name,
@@ -128,7 +131,7 @@ export default function TeamsClient({
     return () => {
       cancelled = true;
     };
-  }, [workspaceId, projectName, page, search]);
+  }, [workspaceId, page, search]);
 
   const handleTeamsChange = (updatedTeams: Team[]) => {
     setTeams(updatedTeams);
@@ -166,8 +169,8 @@ export default function TeamsClient({
         <>
           <TeamManagement
             workspaceId={workspaceId}
-            projectId={workspaceId}
             projectName="Workspace"
+            projects={projects}
             initialTeams={teams}
             onTeamsChange={handleTeamsChange}
             filters={filters}

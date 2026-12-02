@@ -46,9 +46,10 @@ interface Team {
 }
 
 interface TeamManagementProps {
-  projectId: string;
-  projectName: string;
+  projectId?: string;
+  projectName?: string;
   workspaceId: string;
+  projects?: { id: string; name: string }[];
   initialTeams?: Team[];
   onTeamsChange?: (teams: Team[]) => void;
   tasks?: any[]; // Calendar tasks for metric sync
@@ -57,8 +58,9 @@ interface TeamManagementProps {
 
 export default function TeamManagement({
   projectId,
-  projectName,
+  projectName = 'Workspace',
   workspaceId,
+  projects = [],
   initialTeams = [],
   onTeamsChange,
   tasks = [],
@@ -86,6 +88,7 @@ export default function TeamManagement({
   >('developer');
   const [newTeamSkills, setNewTeamSkills] = useState<string[]>([]);
   const [quickTaskTitle, setQuickTaskTitle] = useState('');
+  const [quickTaskProjectId, setQuickTaskProjectId] = useState<string>('');
   const [quickTaskAssigneeId, setQuickTaskAssigneeId] = useState<
     string | undefined
   >(undefined);
@@ -106,8 +109,10 @@ export default function TeamManagement({
   useEffect(() => {
     async function loadTasks() {
       try {
-        if (projectId) {
-          const response = await fetch(`/api/tasks?project=${projectId}`);
+        // Teams are workspace-scoped — load ALL workspace tasks, not a
+        // project-filtered subset (projectId here is not a real project).
+        if (workspaceId) {
+          const response = await fetch(`/api/tasks?workspace=${workspaceId}`);
           if (response.ok) {
             const data = await response.json();
             if (data.success && data.data) {
@@ -122,7 +127,7 @@ export default function TeamManagement({
     }
 
     loadTasks();
-  }, [projectId]);
+  }, [workspaceId]);
 
   // Calculate team-specific task counts
   const getTeamTaskCounts = (teamName: string) => {
@@ -214,14 +219,17 @@ export default function TeamManagement({
     console.log('URL pathParts:', pathParts);
     console.log('Extracted currentProjectId from URL:', currentProjectId);
 
-    // FORCE DYNAMIC PROJECT FALLBACK IDENTIFICATION
-    const targetProjectId = currentProjectId || selectedTeam.projectId;
+    // Tasks are project-scoped: prefer an explicit project picked in
+    // the quick-add form, then the URL project context (project pages),
+    // then the first workspace project as a sensible default.
+    const targetProjectId =
+      quickTaskProjectId || currentProjectId || projects[0]?.id;
     console.log('Final targetProjectId after fallback logic:', targetProjectId);
 
     if (!targetProjectId) {
       console.error('CLIENT ERROR - No project context found for this team');
       console.error('Team data:', selectedTeam);
-      toast.error('Please link a default project to this team first.');
+      toast.error('No projects in this workspace yet — create a project first.');
       return;
     }
 
@@ -623,11 +631,9 @@ export default function TeamManagement({
     console.log('Workspace ID:', workspaceId);
     console.log('Project ID:', projectId);
 
-    const teamSlug = teamName.toLowerCase().replace(/\s+/g, '-');
-    console.log('Generated team slug:', teamSlug);
-
-    // Use the universal route format as specified in requirements
-    const targetRoute = `/workspace/${workspaceId}/projects/${projectId}/calendar?team=${teamSlug}`;
+    // Teams are workspace-scoped — route to the dedicated team calendar
+    // page instead of a (non-existent) project calendar URL.
+    const targetRoute = `/workspace/${workspaceId}/teams/${teamId}/calendar`;
     console.log('Navigating to:', targetRoute);
 
     router.push(targetRoute);
@@ -1347,6 +1353,22 @@ export default function TeamManagement({
                             <option value="URGENT">Urgent</option>
                           </select>
                         </div>
+
+                        {/* Row 2b: Project selector — tasks are project-scoped */}
+                        {projects.length > 0 && (
+                          <select
+                            value={quickTaskProjectId || projects[0]?.id || ''}
+                            onChange={(e) => setQuickTaskProjectId(e.target.value)}
+                            className="h-10 w-full rounded-lg border border-border bg-card px-2 text-sm focus:border-blue-500 focus:outline-none"
+                            aria-label="Select project for task"
+                          >
+                            {projects.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.name}
+                              </option>
+                            ))}
+                          </select>
+                        )}
 
                         {/* Row 3: Assignee Dropdown & Submit Action Button */}
                         <div className="flex gap-2">
