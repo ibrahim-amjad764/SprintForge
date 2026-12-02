@@ -2,6 +2,7 @@ import TeamsClient from '@/components/team/TeamsClient';
 import { requireWorkspaceAccess } from '@/lib/page-guards';
 import { connectDB } from '@/lib/db';
 import { getProjects } from '@/services/project.service';
+import { getWorkspaceMembers } from '@/services/workspace.service';
 import logger from '@/lib/logger';
 
 export default async function TeamsPage({
@@ -18,10 +19,25 @@ export default async function TeamsPage({
 
   // Quick-task creation needs a real project — tasks are always
   // project-scoped, so we fetch the workspace's projects up front.
-  const projects = (await getProjects(workspaceId)).map((p) => ({
+  const [projects, memberDocs] = await Promise.all([
+    getProjects(workspaceId),
+    getWorkspaceMembers(workspaceId),
+  ]);
+
+  const projectsList = projects.map((p) => ({
     id: String(p._id),
     name: p.name,
   }));
+
+  // Real user IDs — team members are embedded subdocs whose _id is NOT
+  // a User id, so task assignees must be resolved via email match.
+  const membersList = memberDocs
+    .map((m: { user?: { _id?: unknown; name?: string; email?: string } }) => ({
+      id: String(m.user?._id ?? ''),
+      name: m.user?.name ?? '',
+      email: m.user?.email ?? '',
+    }))
+    .filter((m) => m.id);
 
   return (
     <div>
@@ -33,7 +49,8 @@ export default async function TeamsPage({
       </div>
       <TeamsClient
         workspaceId={workspaceId}
-        projects={JSON.parse(JSON.stringify(projects))}
+        projects={projectsList}
+        members={membersList}
       />
     </div>
   );

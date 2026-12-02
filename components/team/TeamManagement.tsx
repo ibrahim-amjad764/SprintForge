@@ -50,6 +50,7 @@ interface TeamManagementProps {
   projectName?: string;
   workspaceId: string;
   projects?: { id: string; name: string }[];
+  members?: { id: string; name: string; email: string }[];
   initialTeams?: Team[];
   onTeamsChange?: (teams: Team[]) => void;
   tasks?: any[]; // Calendar tasks for metric sync
@@ -61,6 +62,7 @@ export default function TeamManagement({
   projectName = 'Workspace',
   workspaceId,
   projects = [],
+  members = [],
   initialTeams = [],
   onTeamsChange,
   tasks = [],
@@ -238,6 +240,14 @@ export default function TeamManagement({
     );
     console.log('Selected member:', selectedMember);
 
+    // Team members are embedded subdocs — their `id` is NOT a User id.
+    // Resolve the real workspace user via email so /api/tasks accepts it.
+    const assigneeUserId = selectedMember
+      ? members.find(
+          (wm) => wm.email.toLowerCase() === selectedMember.email.toLowerCase()
+        )?.id ?? null
+      : null;
+
     // FIX ENTIRE PAYLOAD STRUCTURAL PROPERTIES
     const payload = {
       title: taskTitle.trim(),
@@ -247,7 +257,7 @@ export default function TeamManagement({
       dueDate: taskDueDate ? taskDueDate : null, // Send as YYYY-MM-DD string to prevent timezone bugs
       status: 'TODO',
       priority: taskPriority || 'MEDIUM',
-      assignee: quickTaskAssigneeId || null, // Must be the 24-character hexadecimal ObjectId string, NOT the plain text name!
+      assignee: assigneeUserId, // Real User ObjectId resolved via member email
     };
 
     console.log('=== SENDING PAYLOAD TO SERVER ===');
@@ -1395,7 +1405,8 @@ export default function TeamManagement({
                               setTaskDueDate('');
                               setTaskPriority('MEDIUM');
                             }}
-                            className="flex h-10 items-center justify-center rounded-lg bg-blue-600 px-4 text-sm font-medium text-white shadow-sm transition-colors hover:bg-blue-700"
+                            disabled={!quickTaskTitle.trim()}
+                            className="flex h-10 items-center justify-center rounded-lg bg-blue-600 px-4 text-sm font-medium text-white shadow-sm transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             Add
                           </button>

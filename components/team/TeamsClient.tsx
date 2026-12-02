@@ -45,9 +45,16 @@ interface WorkspaceProject {
   name: string;
 }
 
+interface WorkspaceMember {
+  id: string;
+  name: string;
+  email: string;
+}
+
 interface TeamsClientProps {
   workspaceId: string;
   projects: WorkspaceProject[];
+  members?: WorkspaceMember[];
 }
 
 const PAGE_SIZE = 20;
@@ -55,6 +62,7 @@ const PAGE_SIZE = 20;
 export default function TeamsClient({
   workspaceId,
   projects,
+  members = [],
 }: TeamsClientProps) {
   const [teams, setTeams] = useState<Team[]>([]);
   const [loading, setLoading] = useState(true);
@@ -171,6 +179,7 @@ export default function TeamsClient({
             workspaceId={workspaceId}
             projectName="Workspace"
             projects={projects}
+            members={members}
             initialTeams={teams}
             onTeamsChange={handleTeamsChange}
             filters={filters}
