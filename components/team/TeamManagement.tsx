@@ -131,13 +131,55 @@ export default function TeamManagement({
     loadTasks();
   }, [workspaceId]);
 
-  // Calculate team-specific task counts
-  const getTeamTaskCounts = (teamName: string) => {
-    const teamTasks = calendarTasks.filter(
-      (task) =>
-        task.category?.toLowerCase() === teamName.toLowerCase() ||
-        task.title?.toLowerCase().includes(teamName.toLowerCase())
+  // IDs arrive in mixed shapes: populated objects ({_id}), plain
+  // strings, or legacy fields — normalize everything to a string id.
+  const resolveId = (v: unknown): string | undefined => {
+    if (!v) return undefined;
+    if (typeof v === 'string') return v;
+    if (typeof v === 'object') {
+      const o = v as { _id?: unknown; id?: unknown };
+      if (o._id != null) return String(o._id);
+      if (o.id != null) return String(o.id);
+    }
+    return undefined;
+  };
+
+  // Task → assignee may be populated user object, plain id, or the
+  // legacy assignedTo/assignedToId fields.
+  const resolveTaskUserId = (task: {
+    assignee?: unknown;
+    assignedTo?: unknown;
+    assignedToId?: unknown;
+  }): string | undefined =>
+    resolveId(task.assignee) ??
+    (typeof task.assignedTo === 'string' ? task.assignedTo : undefined) ??
+    resolveId(task.assignedToId);
+
+  // Team member subdoc → real workspace user via email.
+  const memberUserId = (member: { email?: string }) =>
+    member.email
+      ? members.find(
+          (wm) => wm.email.toLowerCase() === member.email!.toLowerCase()
+        )?.id
+      : undefined;
+
+  // Team match: teamId when present, else legacy name/category match.
+  const taskMatchesTeam = (
+    task: { teamId?: unknown; category?: string; title?: string },
+    team: Team
+  ) => {
+    const tid = resolveId(task.teamId);
+    if (tid) return tid === team.id;
+    const name = team.name.toLowerCase();
+    return (
+      task.category?.toLowerCase() === name ||
+      task.title?.toLowerCase().includes(name)
     );
+  };
+
+  // Calculate team-specific task counts
+  const getTeamTaskCounts = (team: Team) => {
+    const teamTasks = calendarTasks.filter((task) => taskMatchesTeam(task, team));
     const total = teamTasks.length;
     const completed = teamTasks.filter(
       (task) => task.status === 'COMPLETED' || task.status === 'DONE'
@@ -145,10 +187,18 @@ export default function TeamManagement({
     return { total, completed };
   };
 
-  // Calculate individual member task counts (team-scoped with member ID)
-  const getMemberTaskCounts = (memberId: string, teamId: string) => {
+  // Calculate individual member task counts (team-scoped). Team
+  // members are embedded subdocs — resolve their real user id via
+  // email before comparing against task.assignee.
+  const getMemberTaskCounts = (
+    member: { id: string; email?: string },
+    teamId: string
+  ) => {
+    const uid = memberUserId(member);
     const memberTasks = calendarTasks.filter(
-      (task) => task.assignedToId === memberId && task.teamId === teamId
+      (task) =>
+        resolveId(task.teamId) === teamId &&
+        resolveTaskUserId(task) === uid
     );
     const total = memberTasks.length;
     const completed = memberTasks.filter(
@@ -160,7 +210,7 @@ export default function TeamManagement({
 
   // Get team-specific tasks for detail panel
   const getTeamTasks = (teamId: string) => {
-    return calendarTasks.filter((task) => task.teamId === teamId);
+    return calendarTasks.filter((task) => resolveId(task.teamId) === teamId);
   };
 
   // Handle task status toggle
@@ -368,7 +418,7 @@ export default function TeamManagement({
   // Calculate global active tasks by summing member in-progress tasks across all teams
   const totalActiveTasks = teams.reduce((total, team) => {
     const memberActiveTasks = team.members.reduce((memberTotal, member) => {
-      const memberCounts = getMemberTaskCounts(member.id, team.id);
+      const memberCounts = getMemberTaskCounts(member, team.id);
       return memberTotal + memberCounts.inProgress;
     }, 0);
     return total + memberActiveTasks;
@@ -378,11 +428,11 @@ export default function TeamManagement({
     teams.length > 0
       ? teams.reduce((max, team) => {
           const teamActiveTasks = team.members.reduce((memberTotal, member) => {
-            const memberCounts = getMemberTaskCounts(member.id, team.id);
+            const memberCounts = getMemberTaskCounts(member, team.id);
             return memberTotal + memberCounts.inProgress;
           }, 0);
           const maxActiveTasks = max.members.reduce((memberTotal, member) => {
-            const memberCounts = getMemberTaskCounts(member.id, max.id);
+            const memberCounts = getMemberTaskCounts(member, max.id);
             return memberTotal + memberCounts.inProgress;
           }, 0);
           return teamActiveTasks > maxActiveTasks ? team : max;
@@ -867,10 +917,10 @@ export default function TeamManagement({
       ) : (
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
           {filteredTeams.map((team) => {
-            const taskCounts = getTeamTaskCounts(team.name);
+            const taskCounts = getTeamTaskCounts(team);
             // Calculate total active tasks for all team members
             const memberActiveTasks = team.members.reduce((total, member) => {
-              const memberCounts = getMemberTaskCounts(member.id, team.id);
+              const memberCounts = getMemberTaskCounts(member, team.id);
               return total + memberCounts.inProgress;
             }, 0);
             return (
@@ -1239,7 +1289,7 @@ export default function TeamManagement({
                   <div className="space-y-3">
                     {selectedTeam.members.map((member) => {
                       const taskCounts = getMemberTaskCounts(
-                        member.id,
+                        member,
                         selectedTeam.id
                       );
                       return (

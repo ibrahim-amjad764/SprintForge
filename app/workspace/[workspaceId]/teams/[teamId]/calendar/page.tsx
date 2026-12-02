@@ -28,9 +28,15 @@ export default async function TeamCalendarPage({
   }
 
   const workspaceTasks = await filterTasks({ workspace: workspaceId });
-  const teamTasks = workspaceTasks.filter(
-    (t) => t.teamId && String(t.teamId) === teamId,
-  );
+  // teamId may arrive as ObjectId, string, or populated Team object —
+  // normalize all shapes before comparing.
+  const teamTasks = workspaceTasks.filter((t) => {
+    const raw = t.teamId as unknown;
+    if (!raw) return false;
+    if (typeof raw === 'string') return raw === teamId;
+    const obj = raw as { _id?: unknown; id?: unknown };
+    return String(obj._id ?? obj.id ?? '') === teamId;
+  });
 
   logger.info(
     { values: [teamId, teamTasks.length] },
